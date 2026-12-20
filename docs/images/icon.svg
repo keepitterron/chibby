@@ -1,63 +1,119 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
-      <stop offset="0" stop-color="#2a2d35"/>
-      <stop offset="0.55" stop-color="#14161b"/>
-      <stop offset="1" stop-color="#08090b"/>
+    <radialGradient id="bg" cx="50%" cy="48%" r="72%">
+      <stop offset="0" stop-color="#1d3a56"/>
+      <stop offset="0.5" stop-color="#101d30"/>
+      <stop offset="1" stop-color="#070b14"/>
     </radialGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0.55" stop-color="#bfe3ff" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#bfe3ff" stop-opacity="0"/>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0.5" stop-color="#9fd8ff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#9fd8ff" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#cfe6f7"/>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a6a1c"/>
+      <stop offset="0.35" stop-color="#f1cf6a"/>
+      <stop offset="0.6" stop-color="#d2a53a"/>
+      <stop offset="1" stop-color="#7c5d16"/>
     </linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8d939e"/>
-      <stop offset="0.5" stop-color="#d9dde3"/>
-      <stop offset="1" stop-color="#8d939e"/>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3f5f8"/>
+      <stop offset="1" stop-color="#8f97a3"/>
     </linearGradient>
-    <clipPath id="lensClip"><circle cx="512" cy="452" r="150"/></clipPath>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef1f5"/>
+      <stop offset="1" stop-color="#7f8793"/>
+    </linearGradient>
+    <linearGradient id="led" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6f7f8f"/>
+      <stop offset="1" stop-color="#2c343d"/>
+    </linearGradient>
+    <pattern id="hex" width="28" height="48" patternUnits="userSpaceOnUse">
+      <path d="M14 0l14 8v16l-14 8l-14-8v-16zM0 32l14 8v16M28 32l-14 8" fill="none" stroke="#4b535f" stroke-width="3"/>
+    </pattern>
+    <clipPath id="lens"><circle cx="512" cy="500" r="124"/></clipPath>
+    <filter id="blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter>
   </defs>
 
   <rect width="1024" height="1024" fill="url(#bg)"/>
 
-  <!-- front tyre and fender -->
-  <rect x="436" y="640" width="152" height="330" rx="70" fill="#050506"/>
-  <rect x="436" y="640" width="152" height="330" rx="70" fill="none" stroke="#2b2e35" stroke-width="6"/>
-  <path d="M512 700v250M476 720v215M548 720v215" stroke="#1d2026" stroke-width="10" stroke-linecap="round"/>
-  <path d="M410 742q102-120 204 0v-44q-102-104-204 0z" fill="#c8102e"/>
+  <!-- tank shoulders -->
+  <path d="M236 470q0-150 150-168h252q150 18 150 168v150h-552z" fill="#1c2742" stroke="#0a0f1c" stroke-width="6"/>
 
-  <!-- fork legs -->
-  <rect x="366" y="560" width="50" height="330" rx="22" fill="url(#metal)"/>
-  <rect x="608" y="560" width="50" height="330" rx="22" fill="url(#metal)"/>
-  <rect x="360" y="772" width="62" height="128" rx="24" fill="#3a3e47"/>
-  <rect x="602" y="772" width="62" height="128" rx="24" fill="#3a3e47"/>
+  <!-- radiator and engine block -->
+  <rect x="300" y="650" width="424" height="250" rx="14" fill="#0d1016" stroke="#05070b" stroke-width="6"/>
+  <path d="M316 690h392M316 716h392M316 742h392M316 768h392M316 794h392M316 820h392" stroke="#1d222b" stroke-width="6"/>
 
-  <!-- handlebar and mirrors -->
-  <path d="M150 300q180 34 362 34t362-34" fill="none" stroke="#3a3e47" stroke-width="34" stroke-linecap="round"/>
-  <rect x="120" y="276" width="124" height="48" rx="24" fill="#16181d" stroke="#50555f" stroke-width="6"/>
-  <rect x="780" y="276" width="124" height="48" rx="24" fill="#16181d" stroke="#50555f" stroke-width="6"/>
-  <path d="M250 296l-48-96M774 296l48-96" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
-  <ellipse cx="180" cy="176" rx="82" ry="44" fill="#1d2026" stroke="#6b717c" stroke-width="8" transform="rotate(-8 180 176)"/>
-  <ellipse cx="844" cy="176" rx="82" ry="44" fill="#1d2026" stroke="#6b717c" stroke-width="8" transform="rotate(8 844 176)"/>
+  <!-- side shrouds -->
+  <g id="shroud">
+    <path d="M168 452l104-36q20-6 22 16l6 214q0 14-10 26l-44 54q-16 16-30-4l-56-120q-6-14-6-30z" fill="#15181e" stroke="#05070b" stroke-width="6"/>
+    <path d="M168 452l104-36q14-4 18 8l-92 44l-12 128l-28-22q-4-10-4-24z" fill="url(#panel)" stroke="#05070b" stroke-width="5"/>
+    <path d="M216 500l62-22l6 164l-44 56l-34-70z" fill="#0a0c10"/>
+    <path d="M216 500l62-22l6 164l-44 56l-34-70z" fill="url(#hex)" stroke="#05070b" stroke-width="5"/>
+  </g>
+  <use href="#shroud" transform="translate(1024 0) scale(-1 1)"/>
 
-  <!-- indicators -->
-  <path d="M344 470h-92" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
-  <path d="M680 470h92" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
-  <rect x="196" y="444" width="84" height="52" rx="26" fill="#ff9d1c"/>
-  <rect x="744" y="444" width="84" height="52" rx="26" fill="#ff9d1c"/>
+  <!-- front tyre -->
+  <rect x="424" y="840" width="176" height="260" rx="84" fill="#101216" stroke="#05070b" stroke-width="6"/>
+  <path d="M470 880q22 60 8 150M554 880q-22 60-8 150M512 868v160" fill="none" stroke="#252931" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- fork lowers -->
+  <path d="M306 790h64v234h-64zM654 790h64v234h-64z" fill="#14171c" stroke="#05070b" stroke-width="6"/>
+  <!-- fender -->
+  <path d="M386 1024v-160q0-96 126-104q126 8 126 104v160h-46v-140q0-56-80-60q-80 4-80 60v140z" fill="#1b1e24" stroke="#05070b" stroke-width="6"/>
+  <path d="M430 800q82-44 164 0" fill="none" stroke="#3a3f48" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- gold fork tubes -->
+  <rect x="310" y="330" width="56" height="470" fill="url(#gold)" stroke="#05070b" stroke-width="6"/>
+  <rect x="658" y="330" width="56" height="470" fill="url(#gold)" stroke="#05070b" stroke-width="6"/>
+
+  <!-- triple clamps -->
+  <path d="M292 318h440q12 0 12 12v40q0 12-12 12h-440q-12 0-12-12v-40q0-12 12-12z" fill="#22262d" stroke="#05070b" stroke-width="6"/>
+  <path d="M292 646h114l30 40h152l30-40h114q12 0 12 12v44q0 12-12 12h-440q-12 0-12-12v-44q0-12 12-12z" fill="#22262d" stroke="#05070b" stroke-width="6"/>
+  <g fill="#6f7782"><circle cx="314" cy="350" r="7"/><circle cx="710" cy="350" r="7"/><circle cx="314" cy="680" r="7"/><circle cx="710" cy="680" r="7"/><circle cx="362" cy="680" r="7"/><circle cx="662" cy="680" r="7"/></g>
+
+  <!-- handlebar -->
+  <path d="M250 196q90-2 150 34q50 26 112 26t112-26q60-36 150-34" fill="none" stroke="#05070b" stroke-width="34" stroke-linecap="round"/>
+  <path d="M250 196q90-2 150 34q50 26 112 26t112-26q60-36 150-34" fill="none" stroke="url(#silver)" stroke-width="22" stroke-linecap="round"/>
+  <g id="grip">
+    <rect x="76" y="176" width="180" height="40" rx="18" fill="#1a1d23" stroke="#05070b" stroke-width="6"/>
+    <path d="M110 182l-10 28M140 182l-10 28M170 182l-10 28M200 182l-10 28" stroke="#33383f" stroke-width="5"/>
+    <rect x="236" y="162" width="52" height="64" rx="12" fill="#22262d" stroke="#05070b" stroke-width="6"/>
+    <path d="M286 236q-90 8-196 34" fill="none" stroke="#05070b" stroke-width="24" stroke-linecap="round"/>
+    <path d="M286 236q-90 8-196 34" fill="none" stroke="url(#silver)" stroke-width="13" stroke-linecap="round"/>
+    <circle cx="88" cy="271" r="13" fill="#e6e9ee" stroke="#05070b" stroke-width="5"/>
+  </g>
+  <use href="#grip" transform="translate(1024 0) scale(-1 1)"/>
+  <rect x="246" y="150" width="20" height="12" rx="3" fill="#e0252f"/>
+
+  <!-- instrument pod -->
+  <path d="M452 300h120l14 34h-148z" fill="#1a1d23" stroke="#05070b" stroke-width="6"/>
+  <path d="M414 204q0-14 14-14h168q14 0 14 14v74q0 26-26 26h-144q-26 0-26-26z" fill="#2b3038" stroke="#05070b" stroke-width="6"/>
+  <path d="M430 206h164v58q0 14-14 14h-136q-14 0-14-14z" fill="#14171c"/>
 
   <!-- headlight -->
-  <circle cx="512" cy="452" r="250" fill="url(#glow)"/>
-  <circle cx="512" cy="452" r="196" fill="#0c0d10" stroke="#50555f" stroke-width="10"/>
-  <circle cx="512" cy="452" r="170" fill="none" stroke="url(#lens)" stroke-width="26"/>
-  <g clip-path="url(#lensClip)">
-    <rect x="352" y="292" width="320" height="320" fill="#101216"/>
-    <path d="M362 428h300v-40q-60-76-150-76t-150 76z" fill="url(#lens)" opacity="0.95"/>
-    <path d="M362 476h300v40q-60 76-150 76t-150-76z" fill="url(#lens)" opacity="0.55"/>
-    <rect x="352" y="428" width="320" height="48" fill="#0c0d10"/>
+  <circle cx="512" cy="500" r="200" fill="url(#halo)"/>
+  <circle cx="512" cy="500" r="146" fill="#1b1e24" stroke="#05070b" stroke-width="7"/>
+  <g transform="translate(512 500) scale(0.8) translate(-512 -500)">
+  <circle cx="512" cy="500" r="124" fill="#0a0c10"/>
+  <g clip-path="url(#lens)">
+    <path d="M388 380h248v100h-248z" fill="#11141a"/>
+    <g fill="url(#led)" stroke="#05070b" stroke-width="5">
+      <path d="M404 424l12-12h54v62h-66zM478 412h68v62h-68zM554 412h54l12 12v50h-66z"/>
+      <path d="M404 526h66v62h-54l-12-12zM478 526h68v62h-68zM554 526h66v50l-12 12h-54z" opacity="0.7"/>
+    </g>
+    <g fill="#ffffff">
+      <rect x="418" y="446" width="40" height="18" rx="9"/><rect x="492" y="446" width="40" height="18" rx="9"/><rect x="566" y="446" width="40" height="18" rx="9"/>
+      <rect x="497" y="538" width="30" height="12" rx="6" opacity="0.8"/>
+    </g>
+    <g fill="#ffffff" filter="url(#blur)" opacity="0.9">
+      <rect x="414" y="440" width="48" height="28" rx="12"/><rect x="488" y="440" width="48" height="28" rx="12"/><rect x="562" y="440" width="48" height="28" rx="12"/>
+    </g>
+    <rect x="380" y="480" width="264" height="40" fill="#1d2127" stroke="#05070b" stroke-width="5"/>
+    <rect x="418" y="493" width="188" height="14" rx="7" fill="#3c434d"/>
+    <path d="M476 384v24M494 384v24M512 384v24M530 384v24M548 384v24" stroke="#4b535f" stroke-width="7" stroke-linecap="round"/>
   </g>
-  <rect x="470" y="440" width="84" height="24" rx="12" fill="#c8102e"/>
+  </g>
+  <!-- DRL ring, open at the top -->
+  <path d="M452 396a120 120 0 1 0 120 0" fill="none" stroke="#9fd8ff" stroke-width="30" stroke-linecap="round" filter="url(#blur)" opacity="0.9"/>
+  <path d="M452 396a120 120 0 1 0 120 0" fill="none" stroke="#f4fbff" stroke-width="18" stroke-linecap="round"/>
 </svg>
