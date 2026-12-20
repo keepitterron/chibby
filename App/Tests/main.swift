@@ -9,7 +9,7 @@ check(SABCrypto.crc16(Array("123456789".utf8)) == 0xBB3D, "crc16 ARC check value
 check(SABCrypto.crc16([1]) == 49345, "crc16 table[1] = 49345 like RoadSync")
 check(SABCrypto.crc16LE([3]) == [UInt8(SABCrypto.crc16([3]) & 0xFF), UInt8(SABCrypto.crc16([3]) >> 8)], "crc LE order")
 
-// RSA exchange round trip: simulate the scooter encrypting [pad|key|crc] to our modulus.
+// RSA exchange round trip: simulate the bike encrypting [pad|key|crc] to our modulus.
 let priv = try SABCrypto.makeRSAKey()
 let cmd = try SABCrypto.secureExchangeCommand(privateKey: priv)
 check(cmd.count == 129 && cmd.first == 0x02, "exchange command = 0x02 + 128-byte modulus (\(cmd.count))")
@@ -35,15 +35,6 @@ check(a.count == 27, "27 assignments (10 functions + 17 colours)")
 check(a[0] == [1, 1, 0, 5, 1, 7, 0x80, 0], "volume-up assignment bytes")
 check(a[2] == [1, 3, 0, 1, 2], "previous assignment bytes")
 check(a[10] == [2, 11, 0, 2, 0xD6, 0x47, 0x47], "first colour (negative) bytes")
-// Live screen layout (CommandBuilder.f): header + 4 fixed + left + right + content icon + lines.
-let screen = LiveScreen(header: "14:32", line1: "47 km/h", line2: "Playing", leftAction: DashIcon.pause, rightAction: DashIcon.next, colors: .theme)
-let enc2 = [UInt8](screen.encode(requestId: 7))
-let expected: [UInt8] = [1, 7, 14, 5] + Array("14:32".utf8) + [0, 2, 14, 1, 1, 4, 0, 13, 2, 1, 5, 0, 13, 15, 0,
-                          7] + Array("47 km/h".utf8) + [0, 7] + Array("Playing".utf8) + [0]
-check(enc2 == expected, "live screen bytes")
-let bare = [UInt8](LiveScreen(header: "Hi", line1: nil, line2: nil, leftAction: nil, rightAction: nil, colors: .theme).encode(requestId: 1))
-check(bare == [1, 1, 14, 2, 72, 105, 0, 2, 14, 0, 0, 15, 0, 0, 0], "live screen without actions/lines")
-check(LiveScreen.clean("Ελλάδα café 🚀 " + String(repeating: "x", count: 40)).count == 30, "text cleaned and capped at 30")
 let themed = Assignments.all(includeColors: true, theme: Theme(red: 1, green: 0, blue: 0).palette)
 check(themed.count == 27 && themed[22] == [2, 23, 0, 14, 255, 0, 0] && themed[21] == [2, 22, 0, 13, 255, 89, 89], "theme replaces orange slots")
 exit(failures == 0 ? 0 : 1)

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#2a2d35"/>
+      <stop offset="0.55" stop-color="#14161b"/>
+      <stop offset="1" stop-color="#08090b"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0.55" stop-color="#bfe3ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#bfe3ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfe6f7"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d939e"/>
+      <stop offset="0.5" stop-color="#d9dde3"/>
+      <stop offset="1" stop-color="#8d939e"/>
+    </linearGradient>
+    <clipPath id="lensClip"><circle cx="512" cy="452" r="150"/></clipPath>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- front tyre and fender -->
+  <rect x="436" y="640" width="152" height="330" rx="70" fill="#050506"/>
+  <rect x="436" y="640" width="152" height="330" rx="70" fill="none" stroke="#2b2e35" stroke-width="6"/>
+  <path d="M512 700v250M476 720v215M548 720v215" stroke="#1d2026" stroke-width="10" stroke-linecap="round"/>
+  <path d="M410 742q102-120 204 0v-44q-102-104-204 0z" fill="#c8102e"/>
+
+  <!-- fork legs -->
+  <rect x="366" y="560" width="50" height="330" rx="22" fill="url(#metal)"/>
+  <rect x="608" y="560" width="50" height="330" rx="22" fill="url(#metal)"/>
+  <rect x="360" y="772" width="62" height="128" rx="24" fill="#3a3e47"/>
+  <rect x="602" y="772" width="62" height="128" rx="24" fill="#3a3e47"/>
+
+  <!-- handlebar and mirrors -->
+  <path d="M150 300q180 34 362 34t362-34" fill="none" stroke="#3a3e47" stroke-width="34" stroke-linecap="round"/>
+  <rect x="120" y="276" width="124" height="48" rx="24" fill="#16181d" stroke="#50555f" stroke-width="6"/>
+  <rect x="780" y="276" width="124" height="48" rx="24" fill="#16181d" stroke="#50555f" stroke-width="6"/>
+  <path d="M250 296l-48-96M774 296l48-96" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
+  <ellipse cx="180" cy="176" rx="82" ry="44" fill="#1d2026" stroke="#6b717c" stroke-width="8" transform="rotate(-8 180 176)"/>
+  <ellipse cx="844" cy="176" rx="82" ry="44" fill="#1d2026" stroke="#6b717c" stroke-width="8" transform="rotate(8 844 176)"/>
+
+  <!-- indicators -->
+  <path d="M344 470h-92" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
+  <path d="M680 470h92" stroke="#50555f" stroke-width="14" stroke-linecap="round"/>
+  <rect x="196" y="444" width="84" height="52" rx="26" fill="#ff9d1c"/>
+  <rect x="744" y="444" width="84" height="52" rx="26" fill="#ff9d1c"/>
+
+  <!-- headlight -->
+  <circle cx="512" cy="452" r="250" fill="url(#glow)"/>
+  <circle cx="512" cy="452" r="196" fill="#0c0d10" stroke="#50555f" stroke-width="10"/>
+  <circle cx="512" cy="452" r="170" fill="none" stroke="url(#lens)" stroke-width="26"/>
+  <g clip-path="url(#lensClip)">
+    <rect x="352" y="292" width="320" height="320" fill="#101216"/>
+    <path d="M362 428h300v-40q-60-76-150-76t-150 76z" fill="url(#lens)" opacity="0.95"/>
+    <path d="M362 476h300v40q-60 76-150 76t-150-76z" fill="url(#lens)" opacity="0.55"/>
+    <rect x="352" y="428" width="320" height="48" fill="#0c0d10"/>
+  </g>
+  <rect x="470" y="440" width="84" height="24" rx="12" fill="#c8102e"/>
+</svg>

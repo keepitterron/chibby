@@ -1,3 +1,4 @@
+import ChibbyCore
 import CoreBluetooth
 import Foundation
 import UIKit
@@ -9,7 +10,7 @@ struct LogLine: Identifiable {
     let isError: Bool
 }
 
-struct ScannedScooter: Identifiable {
+struct ScannedBike: Identifiable {
     let peripheral: CBPeripheral
     var name: String
     var rssi: Int
@@ -24,7 +25,7 @@ struct ButtonPress: Identifiable {
     var function: ButtonFunction? { ButtonFunction(rawValue: raw) }
 }
 
-/// Connects to the PCX dashboard, runs the RoadSync security handshake and button
+/// Connects to the dash, runs the RoadSync security handshake and button
 /// assignments, then reports every handlebar press. Everything runs on the main queue.
 final class SABClient: NSObject, ObservableObject {
     enum Phase: String {
@@ -38,16 +39,14 @@ final class SABClient: NSObject, ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .idle
-    @Published private(set) var devices: [ScannedScooter] = []
+    @Published private(set) var devices: [ScannedBike] = []
     @Published private(set) var log: [LogLine] = []
     @Published private(set) var presses: [ButtonPress] = []
     @Published private(set) var connectedName: String?
     @Published var showAllDevices = false
     @Published var registerColors = true
     @Published private(set) var theme = Theme.load()
-    let screenColors = ScreenColors.theme
-    @Published private(set) var dashScreen: LiveScreen?
-    enum DashMode: String { case unknown = "?", phone = "Phone screen", scooter = "Scooter screen" }
+    enum DashMode: String { case unknown = "?", phone = "Phone screen", bike = "Bike screen" }
     @Published private(set) var dashMode: DashMode = .unknown
     private var phoneScreenAttempts = 0
     private var lastPhoneScreenRequest: Date?
@@ -68,16 +67,16 @@ final class SABClient: NSObject, ObservableObject {
     private var notificationBuffer: [CBUUID: [Data]] = [:]
     private var discoveryWaiter: CheckedContinuation<Void, Error>?
     private var flow: Task<Void, Never>?
-    private var requestId: UInt8 = 0
-    private var lastSentScreen: LiveScreen?
+    private let requestIds = RequestIdGenerator()
+    private var lastSentPlaying: Bool?
     private var lastSentAt = Date.distantPast
-    private var awaitingReceipt: (id: UInt8, since: Date)?
+    private var awaitingReceipt: (id: Int, since: Date)?
     private var receiptsLogged = 0
     private var autoPickFirstHonda = false
     private var lastAction: (function: ButtonFunction, at: Date)?
     private var userDisconnected = false
 
-    private static let lastDeviceKey = "lastScooterIdentifier"
+    private static let lastDeviceKey = "lastBikeIdentifier"
 
     struct GATTError: Error, CustomStringConvertible {
         let description: String
@@ -87,7 +86,7 @@ final class SABClient: NSObject, ObservableObject {
         super.init()
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,
-                                             CBCentralManagerOptionRestoreIdentifierKey: "scooterlink.central"])
+                                             CBCentralManagerOptionRestoreIdentifierKey: "chibby.central"])
     }
 
     // MARK: Public actions
@@ -96,13 +95,13 @@ final class SABClient: NSObject, ObservableObject {
         guard central.state == .poweredOn else { note("Bluetooth is not on yet (\(central.state.rawValue))", error: true); return }
         devices = []
         phase = .scanning
-        // A scooter already linked at the OS level doesn't advertise; list it too.
+        // A bike already linked at the OS level doesn't advertise; list it too.
         for p in central.retrieveConnectedPeripherals(withServices: SAB.customServices) {
-            devices.append(ScannedScooter(peripheral: p, name: p.name ?? "Connected device", rssi: 0, isHonda: true))
+            devices.append(ScannedBike(peripheral: p, name: p.name ?? "Connected device", rssi: 0, isHonda: true))
             note("Already connected at system level: \(p.name ?? p.identifier.uuidString)")
         }
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
-        note("Scanning. Turn the scooter on (ignition) and keep the phone close.")
+        note("Scanning. Turn the bike on (ignition) and keep the phone close.")
     }
 
     func stopScan() {
@@ -110,7 +109,7 @@ final class SABClient: NSObject, ObservableObject {
         if phase == .scanning { phase = .idle }
     }
 
-    func connect(_ device: ScannedScooter) {
+    func connect(_ device: ScannedBike) {
         central.stopScan()
         userDisconnected = false
         autoPickFirstHonda = false
@@ -123,19 +122,19 @@ final class SABClient: NSObject, ObservableObject {
         central.connect(device.peripheral)
     }
 
-    /// Connects to the scooter as soon as it's around: picks up an iOS-level connection,
+    /// Connects to the bike as soon as it's around: picks up an iOS-level connection,
     /// otherwise leaves a pending connect (iOS completes it when the ignition comes on,
-    /// even with the app in the background). Without a remembered scooter, scans for one.
+    /// even with the app in the background). Without a remembered bike, scans for one.
     func autoConnect() {
         guard central.state == .poweredOn, peripheral?.state != .connected, peripheral?.state != .connecting else { return }
         if let p = central.retrieveConnectedPeripherals(withServices: SAB.customServices).first {
-            note("Scooter already linked by iOS, attaching")
-            connect(ScannedScooter(peripheral: p, name: p.name ?? "Scooter", rssi: 0, isHonda: true))
+            note("Bike already linked by iOS, attaching")
+            connect(ScannedBike(peripheral: p, name: p.name ?? "Bike", rssi: 0, isHonda: true))
         } else if let string = UserDefaults.standard.string(forKey: Self.lastDeviceKey),
                   let uuid = UUID(uuidString: string),
                   let p = central.retrievePeripherals(withIdentifiers: [uuid]).first {
-            note("Waiting for the scooter (turn the ignition on)")
-            connect(ScannedScooter(peripheral: p, name: p.name ?? "Scooter", rssi: 0, isHonda: true))
+            note("Waiting for the bike (turn the ignition on)")
+            connect(ScannedBike(peripheral: p, name: p.name ?? "Bike", rssi: 0, isHonda: true))
         } else {
             autoPickFirstHonda = true
             startScan()
@@ -146,8 +145,8 @@ final class SABClient: NSObject, ObservableObject {
         guard let string = UserDefaults.standard.string(forKey: Self.lastDeviceKey),
               let uuid = UUID(uuidString: string),
               let p = central.retrievePeripherals(withIdentifiers: [uuid]).first
-        else { note("No remembered scooter yet. Scan first.", error: true); return }
-        connect(ScannedScooter(peripheral: p, name: p.name ?? "Scooter", rssi: 0, isHonda: true))
+        else { note("No remembered bike yet. Scan first.", error: true); return }
+        connect(ScannedBike(peripheral: p, name: p.name ?? "Bike", rssi: 0, isHonda: true))
     }
 
     func disconnect() {
@@ -157,15 +156,14 @@ final class SABClient: NSObject, ObservableObject {
     }
 
     func forgetKey() {
-        guard let peripheral else { note("Connect once first so the app knows which scooter.", error: true); return }
+        guard let peripheral else { note("Connect once first so the app knows which bike.", error: true); return }
         KeyStore.delete(for: peripheral.identifier)
-        note("Forgot the saved key for this scooter.")
+        note("Forgot the saved key for this bike.")
     }
 
     func requestPhoneScreen() {
         guard let c = characteristics[SAB.DataCommunication.controlPoint] else { note("Not connected", error: true); return }
-        requestId &+= 1
-        let command = Data([SAB.DataCommunication.requestSABMode, requestId])
+        let command = FrameEncoder.encodeRequestSabMode(.init(requestId: requestIds.nextId()))
         Task { @MainActor in
             do {
                 try await write(command, to: c)
@@ -187,7 +185,7 @@ final class SABClient: NSObject, ObservableObject {
     }
 
     /// Called on every dash ping: keep asking during the first minute after connecting,
-    /// then leave the screen to the rider (they may have switched to the scooter screen on purpose).
+    /// then leave the screen to the rider (they may have switched to the bike screen on purpose).
     private func retryPhoneScreenIfNeeded() {
         guard phase == .ready, dashMode != .phone, let readyAt, Date().timeIntervalSince(readyAt) < 60,
               phoneScreenAttempts < 6 else { return }
@@ -239,7 +237,7 @@ final class SABClient: NSObject, ObservableObject {
     /// Extra background time so the ~10 s setup finishes with the phone locked.
     private func beginSetupTime() {
         endSetupTime()
-        setupTask = UIApplication.shared.beginBackgroundTask(withName: "ScooterLink setup") { [weak self] in
+        setupTask = UIApplication.shared.beginBackgroundTask(withName: "Chibby setup") { [weak self] in
             self?.endSetupTime()
         }
     }
@@ -291,13 +289,13 @@ final class SABClient: NSObject, ObservableObject {
 
         let statusValue = try await read(status)
         let alreadyKeyed = statusValue == Data([1])
-        note("Security status: \(statusValue.hex)\(alreadyKeyed ? " (scooter already holds a key)" : " (no key yet)")")
+        note("Security status: \(statusValue.hex)\(alreadyKeyed ? " (bike already holds a key)" : " (no key yet)")")
 
         var key = KeyStore.load(for: p.identifier)
         if alreadyKeyed && key == nil {
             throw GATTError(description: """
-                The scooter is already paired with another phone/app (RoadSync). \
-                Delete the phone pairing in the PCX dashboard's Bluetooth/RoadSync menu, \
+                The bike is already paired with another phone/app (RoadSync). \
+                Delete the phone pairing in the dash's Bluetooth/RoadSync menu, \
                 turn the ignition off and on, then connect again.
                 """)
         }
@@ -311,7 +309,7 @@ final class SABClient: NSObject, ObservableObject {
             let newKey = try SABCrypto.aesKey(fromExchangeResponse: response, privateKey: rsa)
             KeyStore.save(newKey, for: p.identifier)
             key = newKey
-            note("🔑 Got and saved the scooter key")
+            note("🔑 Got and saved the bike key")
         }
         guard let key else { throw GATTError(description: "no key") }
 
@@ -365,24 +363,26 @@ final class SABClient: NSObject, ObservableObject {
 
     private func stopScreenLoop() {
         awaitingReceipt = nil
-        lastSentScreen = nil
+        lastSentPlaying = nil
     }
 
-    /// Sends the Ride screen when it changed (or every 10 s), one command in flight at a time.
+    /// Sends the music screen when it changed (or every 10 s), one command in flight at a time.
     @MainActor
     func pushScreen(force: Bool = false) {
         guard let c = characteristics[SAB.DataCommunication.controlPoint], phase == .ready else { return }
         ride.refresh()
-        let screen = ride.rideScreen(colors: screenColors)
-        dashScreen = screen
         guard dashMode == .phone, Features.drawOnDash else { return }
         if let waiting = awaitingReceipt, Date().timeIntervalSince(waiting.since) < 2 { return }
-        guard force || screen != lastSentScreen || Date().timeIntervalSince(lastSentAt) > 10 else { return }
-        requestId &+= 1
-        let id = requestId
-        let bytes = screen.encode(requestId: id)
+        let playing = ride.isAudioPlaying
+        guard force || playing != lastSentPlaying || Date().timeIntervalSince(lastSentAt) > 10 else { return }
+        let id = requestIds.nextId()
+        let bytes: Data
+        do { bytes = try ride.musicScreen(requestId: id).encode() } catch {
+            note("Screen not encoded: \(error)", error: true)
+            return
+        }
         awaitingReceipt = (id, Date())
-        lastSentScreen = screen
+        lastSentPlaying = playing
         lastSentAt = Date()
         if receiptsLogged < 3 { note("⇢ Screen \(bytes.hex)") }
         Task { @MainActor in
@@ -391,13 +391,13 @@ final class SABClient: NSObject, ObservableObject {
     }
 
     private func handleReceipt(_ value: Data) {
-        guard let receipt = Receipt(value) else { note("⇠ Data.ControlPoint: \(value.hex)"); return }
+        guard let receipt = try? ReceiptParser.parse(value) else { note("⇠ Data.ControlPoint: \(value.hex)"); return }
         if awaitingReceipt?.id == receipt.requestId { awaitingReceipt = nil }
-        if !receipt.isOK {
-            note("Dash refused command \(receipt.command) (status \(receipt.status), error at byte \(receipt.errorPosition.map(String.init) ?? "?"))", error: true)
+        if !receipt.isSuccess {
+            note("Dash refused command \(receipt.commandId) (status \(receipt.status), error at byte \(receipt.errorPosition.map(String.init) ?? "?"))", error: true)
         } else if receiptsLogged < 3 {
             receiptsLogged += 1
-            note("Dash accepted command \(receipt.command) ✓")
+            note("Dash accepted command \(receipt.commandId) ✓")
         }
     }
 
@@ -501,7 +501,7 @@ extension SABClient: CBCentralManagerDelegate {
         case .poweredOn:
             note("Bluetooth on")
             autoConnect()
-        case .unauthorized: note("Bluetooth permission denied. Allow it in Settings → ScooterLink.", error: true)
+        case .unauthorized: note("Bluetooth permission denied. Allow it in Settings → Chibby.", error: true)
         case .poweredOff: note("Bluetooth is off", error: true)
         default: note("Bluetooth state \(central.state.rawValue)")
         }
@@ -512,7 +512,7 @@ extension SABClient: CBCentralManagerDelegate {
         peripheral = restored
         restored.delegate = self
         connectedName = restored.name
-        note("Relaunched by iOS for the scooter (\(restored.state == .connected ? "connected" : "pending"))")
+        note("Relaunched by iOS for the bike (\(restored.state == .connected ? "connected" : "pending"))")
         if restored.state == .connected {
             flow = Task { @MainActor in await self.runFlow(restored) }
         }
@@ -530,7 +530,7 @@ extension SABClient: CBCentralManagerDelegate {
             devices[i].rssi = RSSI.intValue
             devices[i].isHonda = devices[i].isHonda || isHonda
         } else {
-            devices.append(ScannedScooter(peripheral: peripheral, name: name ?? "Unnamed", rssi: RSSI.intValue, isHonda: isHonda))
+            devices.append(ScannedBike(peripheral: peripheral, name: name ?? "Unnamed", rssi: RSSI.intValue, isHonda: isHonda))
             if isHonda {
                 note("Found \(name ?? "device") advertising \(services.map(SAB.name(of:)).joined(separator: ", "))")
                 if autoPickFirstHonda, let found = devices.last { connect(found) }
@@ -560,7 +560,7 @@ extension SABClient: CBCentralManagerDelegate {
         // Ignition off: keep a pending connect so we come back on our own next ride.
         if !userDisconnected {
             central.connect(peripheral)
-            note("Will reconnect when the scooter is back")
+            note("Will reconnect when the bike is back")
         }
     }
 }
@@ -597,7 +597,7 @@ extension SABClient: CBPeripheralDelegate {
                 dashMode = .phone
                 Task { @MainActor in self.startScreenLoop() }
             case .modeHU:
-                dashMode = .scooter
+                dashMode = .bike
             case .volumeMute where dashMode != .phone:
                 // The dash still sends Mute on its own screen: use it to bring ours back.
                 ensurePhoneScreen()
@@ -663,11 +663,11 @@ extension CBCharacteristicProperties {
     }
 }
 
-/// The scooter's AES key, kept in the Keychain per scooter.
+/// The bike's AES key, kept in the Keychain per bike.
 enum KeyStore {
     private static func query(_ id: UUID) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "scooterlink") + ".key",
+         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "chibby") + ".key",
          kSecAttrAccount as String: id.uuidString]
     }
 

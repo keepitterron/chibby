@@ -84,7 +84,7 @@ enum ButtonFunction: UInt8, CaseIterable {
         case .volumeMute: return "Mute"
         case .menu: return "Menu"
         case .modeSAB: return "Mode: phone screen"
-        case .modeHU: return "Mode: scooter screen"
+        case .modeHU: return "Mode: bike screen"
         }
     }
 

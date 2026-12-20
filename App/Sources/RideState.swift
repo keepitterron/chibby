@@ -1,4 +1,5 @@
 import AVFoundation
+import ChibbyCore
 import Foundation
 
 /// What the dash shows: only whether audio is playing. No GPS, no timers of our own;
@@ -12,12 +13,12 @@ final class RideState: ObservableObject {
         if playing != isAudioPlaying { isAudioPlaying = playing }
     }
 
-    func rideScreen(colors: ScreenColors) -> LiveScreen {
-        LiveScreen(header: "Music",
-                   line1: isAudioPlaying ? "Playing" : "Paused",
-                   line2: nil,
-                   leftAction: isAudioPlaying ? DashIcon.pause : DashIcon.play,
-                   rightAction: DashIcon.next,
-                   colors: colors)
+    /// The music screen: play/pause on the left action, next on the right.
+    func musicScreen(requestId: Int) -> ProjectionFrame.LiveScreen {
+        LiveScreenPresets.music(requestId: requestId,
+                                header: "Music",
+                                title: isAudioPlaying ? "Playing" : "Paused",
+                                artist: "",
+                                playing: isAudioPlaying)
     }
 }

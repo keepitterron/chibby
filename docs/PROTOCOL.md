@@ -1,9 +1,9 @@
-# Honda RoadSync BLE protocol (PCX 2025)
+# Honda RoadSync BLE protocol
 
-Notes on how a phone talks to the Bluetooth unit ("BTU") of the Honda PCX 2025 TFT dash.
-Worked out from how the official RoadSync Android app talks to the scooter and from logging
-the traffic, for interoperability. Everything marked ✅ is confirmed on a real PCX125 (2025);
-the rest is unverified.
+Notes on how a phone talks to the Bluetooth unit ("BTU") of a Honda TFT dash. Worked out from
+how the official RoadSync Android app talks to the bike and from logging the traffic, for
+interoperability. Everything marked ✅ is a confirmation on a 2025 PCX125; the target bike for this
+project is a 2026 CB650R, and anything not marked ✅ is unverified.
 
 ## Transport
 

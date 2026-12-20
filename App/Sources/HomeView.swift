@@ -10,7 +10,7 @@ struct HomeView: View {
                 HeroCard()
                 LastPressCard()
                 ButtonMapCard()
-                Text("Turn the key and ScooterLink connects by itself. Keep it in the app switcher: iOS won't relaunch an app you swipe away.")
+                Text("Turn the key and Chibby connects by itself. Keep it in the app switcher: iOS won't relaunch an app you swipe away.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -48,9 +48,9 @@ extension SABClient {
     var status: ConnectionStatus {
         switch phase {
         case .idle:
-            return .init(title: "Waiting for your scooter", detail: "Turn the ignition on", symbol: "key.horizontal.fill", tone: .waiting)
+            return .init(title: "Waiting for your bike", detail: "Turn the ignition on", symbol: "key.horizontal.fill", tone: .waiting)
         case .scanning:
-            return .init(title: "Looking for your scooter", detail: "Keep the phone close to the bike", symbol: "dot.radiowaves.left.and.right", tone: .working)
+            return .init(title: "Looking for your bike", detail: "Keep the phone close to the bike", symbol: "dot.radiowaves.left.and.right", tone: .working)
         case .connecting:
             return .init(title: "Connecting…", detail: connectedName ?? "Honda BTU", symbol: "link", tone: .working)
         case .securing, .assigning:
@@ -93,8 +93,8 @@ private struct HeroCard: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("ScooterLink").font(.system(.title, design: .rounded).weight(.bold))
-                        Text(client.connectedName ?? "Honda PCX").font(.subheadline).opacity(0.85)
+                        Text("Chibby").font(.system(.title, design: .rounded).weight(.bold))
+                        Text(client.connectedName ?? "Honda dash").font(.subheadline).opacity(0.85)
                     }
                     .foregroundStyle(.white)
                     .padding(16)
@@ -228,7 +228,7 @@ private struct Backdrop: View {
 }
 
 extension ButtonFunction {
-    /// What the button does in ScooterLink.
+    /// What the button does in Chibby.
     var action: String {
         switch self {
         case .select, .back: return "Play / pause"
@@ -238,7 +238,7 @@ extension ButtonFunction {
         case .menu: return "—"
         case .volumeUp, .volumeDown: return "—"
         case .modeSAB: return "Phone screen on"
-        case .modeHU: return "Scooter screen on"
+        case .modeHU: return "Bike screen on"
         }
     }
 }

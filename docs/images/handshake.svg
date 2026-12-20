@@ -12,9 +12,9 @@
 
   <!-- lifelines -->
   <rect x="150" y="84" width="200" height="44" rx="12" fill="#1e293b" stroke="#f97316"/>
-  <text x="250" y="112" fill="#f8fafc" font-size="17" font-weight="600" text-anchor="middle">iPhone · ScooterLink</text>
+  <text x="250" y="112" fill="#f8fafc" font-size="17" font-weight="600" text-anchor="middle">iPhone · Chibby</text>
   <rect x="850" y="84" width="200" height="44" rx="12" fill="#1e293b" stroke="#38bdf8"/>
-  <text x="950" y="112" fill="#f8fafc" font-size="17" font-weight="600" text-anchor="middle">PCX Bluetooth unit</text>
+  <text x="950" y="112" fill="#f8fafc" font-size="17" font-weight="600" text-anchor="middle">Dash Bluetooth unit</text>
   <line x1="250" y1="128" x2="250" y2="610" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
   <line x1="950" y1="128" x2="950" y2="610" stroke="#334155" stroke-width="2" stroke-dasharray="4 6"/>
 

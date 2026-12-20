@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// The RoadSync key exchange (com.drivemode.sab.ble.security.SecurityController):
-/// the phone sends an RSA-1024 modulus, the scooter answers with a 16-byte AES key
+/// the phone sends an RSA-1024 modulus, the bike answers with a 16-byte AES key
 /// encrypted to it, and every later connection proves the key with an AES-ECB message.
 enum SABCrypto {
     enum Failure: Error, CustomStringConvertible {
@@ -75,7 +75,7 @@ enum SABCrypto {
 
     /// Decrypts the DataSource answer: 110 bytes padding, 16 bytes AES key, 2 bytes CRC.
     static func aesKey(fromExchangeResponse response: Data, privateKey: SecKey) throws -> Data {
-        guard response.count > 1 else { throw Failure.badResponse("scooter refused the key exchange (\(response.hex))") }
+        guard response.count > 1 else { throw Failure.badResponse("bike refused the key exchange (\(response.hex))") }
         var error: Unmanaged<CFError>?
         guard let plain = SecKeyCreateDecryptedData(privateKey, .rsaEncryptionRaw, response as CFData, &error) as Data? else {
             throw Failure.rsa(error?.takeRetainedValue().localizedDescription ?? "unknown")
@@ -97,9 +97,9 @@ enum SABCrypto {
         return Data([0x01, 0x00]) + (try aes(encrypt: true, key: key, data: Data(plain), padding: true))
     }
 
-    /// Returns the scooter's increment ID on success.
+    /// Returns the bike's increment ID on success.
     static func checkValidationResponse(_ response: Data, key: Data) throws -> UInt32 {
-        guard response.count > 2 else { throw Failure.badResponse("scooter rejected the key (\(response.hex))") }
+        guard response.count > 2 else { throw Failure.badResponse("bike rejected the key (\(response.hex))") }
         let body = response.dropFirst(2)
         let plain: Data
         if let padded = try? aes(encrypt: false, key: key, data: Data(body), padding: true) {

@@ -1,4 +1,4 @@
-name: ScooterLink
+name: Chibby
 options:
   bundleIdPrefix: com.example
   deploymentTarget:
@@ -9,11 +9,16 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.2"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  ChibbyCore:
+    path: ../Core
 targets:
-  ScooterLink:
+  Chibby:
     type: application
     platform: iOS
     sources: [Sources, Resources]
+    dependencies:
+      - package: ChibbyCore
     configFiles:
       Debug: Config/Base.xcconfig
       Release: Config/Base.xcconfig
@@ -21,8 +26,8 @@ targets:
       base:
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: ScooterLink
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: ScooterLink connects to your Honda dashboard over Bluetooth to read the handlebar buttons.
+        INFOPLIST_KEY_CFBundleDisplayName: Chibby
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Chibby connects to your Honda dashboard over Bluetooth to read the handlebar buttons.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
     info:

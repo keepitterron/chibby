@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct ScooterLinkApp: App {
+struct ChibbyApp: App {
     @StateObject private var client = SABClient()
 
     var body: some Scene {
@@ -34,7 +34,7 @@ struct ContentView: View {
                             Button("Show phone screen on dash", systemImage: "iphone.gen3") { client.ensurePhoneScreen() }
                             Divider()
                             Button("Disconnect", systemImage: "xmark.circle") { client.disconnect() }
-                            Button("Forget scooter key", systemImage: "key.slash", role: .destructive) { client.forgetKey() }
+                            Button("Forget bike key", systemImage: "key.slash", role: .destructive) { client.forgetKey() }
                         } label: { Image(systemName: "ellipsis.circle") }
                     }
                 }
@@ -123,11 +123,11 @@ struct DevicesView: View {
                 if client.phase == .scanning {
                     Button("Stop scanning", systemImage: "stop.circle") { client.stopScan() }
                 } else {
-                    Button("Scan for scooter", systemImage: "dot.radiowaves.left.and.right") { client.startScan() }
+                    Button("Scan for bike", systemImage: "dot.radiowaves.left.and.right") { client.startScan() }
                 }
                 Toggle("Show all Bluetooth devices", isOn: $client.showAllDevices)
             } footer: {
-                Text("Before the first connect: delete the RoadSync phone pairing on the PCX dashboard, so the scooter accepts this app's key.")
+                Text("Before the first connect: delete the RoadSync phone pairing on the dash, so the bike accepts this app's key.")
             }
             Section("Found") {
                 ForEach(client.devices.filter { client.showAllDevices || $0.isHonda }) { device in
