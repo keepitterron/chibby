@@ -48,6 +48,7 @@ final class SABClient: NSObject, ObservableObject {
     @Published private(set) var theme = Theme.load()
     enum DashMode: String { case unknown = "?", phone = "Phone screen", bike = "Bike screen" }
     @Published private(set) var dashMode: DashMode = .unknown
+    @Published private(set) var vehicle: VehicleIdentity?
     private var phoneScreenAttempts = 0
     private var lastPhoneScreenRequest: Date?
     private var readyAt: Date?
@@ -67,11 +68,8 @@ final class SABClient: NSObject, ObservableObject {
     private var notificationBuffer: [CBUUID: [Data]] = [:]
     private var discoveryWaiter: CheckedContinuation<Void, Error>?
     private var flow: Task<Void, Never>?
-    private let requestIds = RequestIdGenerator()
-    private var lastSentPlaying: Bool?
-    private var lastSentAt = Date.distantPast
-    private var awaitingReceipt: (id: Int, since: Date)?
-    private var receiptsLogged = 0
+    private var session: DashSession?
+    private var sessionEvents: Task<Void, Never>?
     private var autoPickFirstHonda = false
     private var lastAction: (function: ButtonFunction, at: Date)?
     private var userDisconnected = false
@@ -162,17 +160,11 @@ final class SABClient: NSObject, ObservableObject {
     }
 
     func requestPhoneScreen() {
-        guard let c = characteristics[SAB.DataCommunication.controlPoint] else { note("Not connected", error: true); return }
-        let command = FrameEncoder.encodeRequestSabMode(.init(requestId: requestIds.nextId()))
-        Task { @MainActor in
-            do {
-                try await write(command, to: c)
-                note("Sent REQUEST_SAB_MODE \(command.hex)")
-            } catch { note("REQUEST_SAB_MODE failed: \(error)", error: true) }
-        }
+        guard let session else { note("Not connected", error: true); return }
+        note("Asking the dash for the phone screen")
+        Task { await session.requestSabMode() }
     }
 
-    /// Asks the dash for the phone screen and retries until it reports the switch.
     /// Asks the dash for the phone screen. Retries are driven by Bluetooth events (the dash
     /// pings every 10 s), because timers don't run while the phone is locked.
     func ensurePhoneScreen() {
@@ -220,9 +212,9 @@ final class SABClient: NSObject, ObservableObject {
             phase = .ready
             readyAt = Date()
             phoneScreenAttempts = 0
-            lastPhoneScreenRequest = nil
+            lastPhoneScreenRequest = Date()
             note("✅ Ready. Press every handlebar button once and watch the list.")
-            ensurePhoneScreen()
+            await startSession()
             endSetupTime()
         } catch is CancellationError {
             note("Flow cancelled")
@@ -271,13 +263,22 @@ final class SABClient: NSObject, ObservableObject {
 
     @MainActor
     private func readVehicleInfo(_ p: CBPeripheral) async {
+        var raw: [String: Data] = [:]
         for (uuid, name) in SAB.VehicleInformation.characteristics {
             guard let c = characteristics[uuid], c.properties.contains(.read) else { continue }
             if let value = try? await read(c) {
-                let text = String(data: value, encoding: .utf8).map { " \"\($0)\"" } ?? ""
-                note("Vehicle \(name): \(value.hex)\(text)")
+                raw[name] = value
+                note("Vehicle \(name): \(value.hex)")
             }
         }
+        let identity = VehicleIdentity.parse(vehicleType: raw["VehicleType"],
+                                             displayCapability: raw["DisplayCapability"],
+                                             switchType: raw["SwitchType"],
+                                             categoryId: raw["CategoryId"],
+                                             seriesCode: raw["SeriesCode"],
+                                             destinationId: raw["DestinationId"])
+        vehicle = identity
+        note("Vehicle: \(identity.defaultName), pop-ups \(identity.capabilities.supportsModals ? "supported" : "not supported")")
     }
 
     @MainActor
@@ -328,24 +329,34 @@ final class SABClient: NSObject, ObservableObject {
     private func assignButtons(_ p: CBPeripheral) async throws {
         guard let control = characteristics[SAB.Assignment.control] else { return }
         try await setNotify(control)
-        let assignments = Assignments.all(includeColors: registerColors,
-                                          theme: Features.customColours ? theme.palette : nil)
-        var failures = 0
-        for bytes in assignments {
+        let records = AssignmentBuilder.standardSequence(includeColors: registerColors,
+                                                         palette: Features.customColours ? theme.slots : [:])
+        var notifications: [Data] = []
+        for record in records {
+            let bytes = Data(record.encode())
             notificationBuffer[control.uuid] = []
-            try await write(Data(bytes), to: control)
-            let result = try await nextNotification(on: control, timeout: 3)
-            if Assignments.isFailure(result) { failures += 1 }
-            note("Assign \(Data(bytes).hex) → \(Assignments.describeResult(result))", error: Assignments.isFailure(result))
+            try await write(bytes, to: control)
+            // A record the dash never answers is reported below, not fatal.
+            guard let answer = try? await nextNotification(on: control, timeout: 3) else {
+                note("Assign \(bytes.hex) → no answer", error: true)
+                continue
+            }
+            notifications.append(answer)
+            let result = try? AssignmentResultParser.parse(answer)
+            note("Assign \(bytes.hex) → \(result.map { "\($0.status)" } ?? "unreadable \(answer.hex)")",
+                 error: result?.status.isAccepted != true)
         }
         notificationBuffer[control.uuid] = []
-        try await write(Data(SAB.Assignment.end), to: control)
+        try await write(Data(AssignmentRecord.endAssignment.encode()), to: control)
         if let end = try? await nextNotification(on: control, timeout: 3) {
             note("Assignments end: \(end.hex)")
         } else {
             note("No end notification (continuing)")
         }
-        if failures > 0 { note("\(failures) assignment(s) failed; buttons may still work", error: true) }
+        let report = AssignmentReport.make(records: records, notifications: notifications)
+        if !report.isClean {
+            note("\(report.rejected.count) assignment(s) rejected, \(report.timedOut.count) unanswered; buttons may still work", error: true)
+        }
     }
 
     func applyTheme(_ newTheme: Theme) {
@@ -354,50 +365,51 @@ final class SABClient: NSObject, ObservableObject {
         note("🎨 Colour saved. The dash picks it up next time the ignition is turned on.")
     }
 
-    // MARK: Dash screen
+    // MARK: Dash session
 
+    /// Starts projecting: the session asks for the phone screen, keeps one command in flight,
+    /// matches receipts and repaints the remembered screen whenever the dash grants it.
     @MainActor
-    private func startScreenLoop() {
-        pushScreen(force: true)
+    private func startSession() async {
+        guard let control = characteristics[SAB.DataCommunication.controlPoint] else { return }
+        let session = DashSession(writeControlPoint: { [weak self] data in
+            guard let self else { return }
+            try await self.write(data, to: control)
+        })
+        self.session = session
+        sessionEvents = Task { @MainActor [weak self] in
+            for await event in session.events() {
+                switch event {
+                case .sabModeNotGranted:
+                    self?.note("The dash kept its own screen. Press Mode on the handlebar, or Mute to ask again.", error: true)
+                case .screenWriteFailed(let reason):
+                    self?.note("Screen not shown: \(reason)", error: true)
+                case .buttonPressed, .modeChanged:
+                    break   // handled where the notification arrives, with the raw byte
+                }
+            }
+        }
+        await session.start()
+        pushScreen()
     }
 
-    private func stopScreenLoop() {
-        awaitingReceipt = nil
-        lastSentPlaying = nil
+    private func stopSession() {
+        session?.stop()
+        session = nil
+        sessionEvents?.cancel()
+        sessionEvents = nil
     }
 
-    /// Sends the music screen when it changed (or every 10 s), one command in flight at a time.
+    /// Shows the music screen. The session writes it only when it differs from what the dash
+    /// already shows, and holds it until the dash grants the screen.
     @MainActor
-    func pushScreen(force: Bool = false) {
-        guard let c = characteristics[SAB.DataCommunication.controlPoint], phase == .ready else { return }
+    func pushScreen() {
+        guard let session, phase == .ready, Features.drawOnDash else { return }
         ride.refresh()
-        guard dashMode == .phone, Features.drawOnDash else { return }
-        if let waiting = awaitingReceipt, Date().timeIntervalSince(waiting.since) < 2 { return }
-        let playing = ride.isAudioPlaying
-        guard force || playing != lastSentPlaying || Date().timeIntervalSince(lastSentAt) > 10 else { return }
-        let id = requestIds.nextId()
-        let bytes: Data
-        do { bytes = try ride.musicScreen(requestId: id).encode() } catch {
-            note("Screen not encoded: \(error)", error: true)
-            return
-        }
-        awaitingReceipt = (id, Date())
-        lastSentPlaying = playing
-        lastSentAt = Date()
-        if receiptsLogged < 3 { note("⇢ Screen \(bytes.hex)") }
-        Task { @MainActor in
-            do { try await write(bytes, to: c) } catch { note("Screen send failed: \(error)", error: true) }
-        }
-    }
-
-    private func handleReceipt(_ value: Data) {
-        guard let receipt = try? ReceiptParser.parse(value) else { note("⇠ Data.ControlPoint: \(value.hex)"); return }
-        if awaitingReceipt?.id == receipt.requestId { awaitingReceipt = nil }
-        if !receipt.isSuccess {
-            note("Dash refused command \(receipt.commandId) (status \(receipt.status), error at byte \(receipt.errorPosition.map(String.init) ?? "?"))", error: true)
-        } else if receiptsLogged < 3 {
-            receiptsLogged += 1
-            note("Dash accepted command \(receipt.commandId) ✓")
+        let screen = ride.musicScreen(requestId: 0)
+        Task { @MainActor [weak self] in
+            do { try await session.show(screen) } catch DashSessionError.stopped {
+            } catch { self?.note("Screen not shown: \(error)", error: true) }
         }
     }
 
@@ -551,7 +563,7 @@ extension SABClient: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         flow?.cancel()
-        stopScreenLoop()
+        stopSession()
         failAllWaiters(GATTError(description: "disconnected"))
         if phase != .failed { phase = .idle }
         dashMode = .unknown
@@ -592,10 +604,11 @@ extension SABClient: CBPeripheralDelegate {
             let press = ButtonPress(raw: byte)
             presses.insert(press, at: 0)
             note("🔘 BUTTON \(press.function?.label ?? "unknown") (\(value.hex))")
+            session?.receive(functionNotification: value)
             switch press.function {
             case .modeSAB:
                 dashMode = .phone
-                Task { @MainActor in self.startScreenLoop() }
+                Task { @MainActor in self.pushScreen() }
             case .modeHU:
                 dashMode = .bike
             case .volumeMute where dashMode != .phone:
@@ -612,23 +625,25 @@ extension SABClient: CBPeripheralDelegate {
                 }
                 lastAction = (function, Date())
                 ButtonActions.handle(function) { [weak self] in self?.note("   ↳ \($0)") }
-                if Features.drawOnDash {
-                    Task { @MainActor [weak self] in
-                        try? await Task.sleep(nanoseconds: 600_000_000)
-                        self?.pushScreen()
-                    }
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    self?.pushScreen()
                 }
             }
             return
         }
         if c.uuid == SAB.DataCommunication.controlPoint {
-            handleReceipt(value)
+            if let receipt = try? ReceiptParser.parse(value), !receipt.isSuccess {
+                note("Dash refused command \(receipt.commandId) (status \(receipt.status), error at byte \(receipt.errorPosition.map(String.init) ?? "?"))", error: true)
+            }
+            session?.receive(controlPointNotification: value)
             return
         }
         if c.uuid == CBUUID(string: "2A19") {
             // The dash pings every 10 s: a free moment to catch play-state changes.
+            session?.tick()
             retryPhoneScreenIfNeeded()
-            if Features.drawOnDash { Task { @MainActor in self.pushScreen() } }
+            Task { @MainActor in self.pushScreen() }
             return
         }
         if let waiter = notificationWaiters.removeValue(forKey: c.uuid) {

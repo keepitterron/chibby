@@ -56,10 +56,10 @@ dash first.
 ## 3. Assignments (every connection) ✅
 
 Enable notifications on **Assignment.Control**. Then write each registration and wait for its
-result notification `[command, requestId lo, requestId hi, status, errorPosition?]`.
+result notification `[command, requestId hi, requestId lo, status, errorPosition?]`.
 Status `1` = OK, `13` = already registered (fine), `11` = invalid ID, `12` = invalid parameters.
 
-Request IDs are 16-bit, written low byte first.
+Request IDs are 16-bit, written high byte first. The dash echoes them back unchanged.
 
 - Function: `01 ‖ id ‖ function ‖ 02` for previous/next/back/select/mute/menu/mode-phone/mode-scooter.
 - Volume up / down: `01 ‖ id ‖ 05|06 ‖ 01 07 80|81 00`.

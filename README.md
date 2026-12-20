@@ -40,17 +40,25 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - `Sources/ChibbyApp.swift`: app entry point, menu and device list
 - `Sources/HomeView.swift`: home screen with status, last button and button map
 - `Sources/SABClient.swift`: CoreBluetooth, auto-connect, handshake, phone screen, buttons
-- `Sources/SABProtocol.swift`: UUIDs, button codes, button and colour registration
+- `Sources/SABProtocol.swift`: UUIDs and button codes
 - `Sources/SABCrypto.swift`: RSA to AES key exchange, validation, CRC-16
 - `Sources/ButtonActions.swift`: button to system media command
 - `Sources/RideState.swift`: audio-playing state and the music screen shown on the dash
 - `Sources/DashSettings.swift`: feature switches and the accent colour theme
-- `Tests/main.swift`: crypto and assignment self-tests
+- `Tests/main.swift`: crypto self-tests
 - `project.yml`, `Config/`, `install-device.sh`: XcodeGen project, signing config, device install
 
-`Core/` is ChibbyCore, a Swift package with the dash screen encoder and protocol types: frames
-(live screen, menu, pop-up, indicators), icons, the 19 colour slots, receipts and button events.
-It has no Apple-only dependencies and builds and tests on macOS and Linux.
+`Core/` is ChibbyCore, a Swift package with everything that does not need Apple frameworks:
+
+- `Projection/`: frames (live screen, menu, pop-up, indicators), icons, the 19 colour slots, receipts
+- `Assignment/`: the button and colour registrations and their results
+- `Vehicle/`: vehicle information and display capabilities
+- `Input/`: button and mode events
+- `Session/`: `DashSession`, which keeps one command in flight, matches receipts, asks for the
+  phone screen until the dash grants it, repaints on grant and keeps the status bar alive
+- `Screens/`: screen presets
+
+It builds and tests on macOS and Linux.
 
 ## Build and install
 
@@ -66,8 +74,8 @@ bash install-device.sh <device-id>
 Tests:
 
 ```bash
-cd Core && swift test          # encoder golden vectors, macOS or Linux
-cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABProtocol.swift Sources/DashSettings.swift Tests/main.swift && /tmp/chibby-test   # crypto and assignments, on a Mac
+cd Core && swift test          # protocol and session tests, macOS or Linux
+cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABProtocol.swift Tests/main.swift && /tmp/chibby-test   # crypto, on a Mac
 ```
 
 ## First pairing

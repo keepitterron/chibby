@@ -29,12 +29,4 @@ check(vcmd.count == 18 && vcmd.prefix(2) == Data([1, 0]), "validation command = 
 let answer = Data([0x01, 0x00]) + (try SABCrypto.aes(encrypt: true, key: key, data: Data([1, 0x2A, 0, 0, 0]), padding: true))
 check(try SABCrypto.checkValidationResponse(answer, key: key) == 42, "validation answer parsed, increment 42")
 
-// Assignments match AssignmentBuilder byte layout.
-let a = Assignments.all(includeColors: true)
-check(a.count == 27, "27 assignments (10 functions + 17 colours)")
-check(a[0] == [1, 1, 0, 5, 1, 7, 0x80, 0], "volume-up assignment bytes")
-check(a[2] == [1, 3, 0, 1, 2], "previous assignment bytes")
-check(a[10] == [2, 11, 0, 2, 0xD6, 0x47, 0x47], "first colour (negative) bytes")
-let themed = Assignments.all(includeColors: true, theme: Theme(red: 1, green: 0, blue: 0).palette)
-check(themed.count == 27 && themed[22] == [2, 23, 0, 14, 255, 0, 0] && themed[21] == [2, 22, 0, 13, 255, 89, 89], "theme replaces orange slots")
 exit(failures == 0 ? 0 : 1)

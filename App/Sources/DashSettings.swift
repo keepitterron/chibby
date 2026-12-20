@@ -1,3 +1,4 @@
+import ChibbyCore
 import Foundation
 import SwiftUI
 
@@ -36,7 +37,11 @@ struct Theme: Equatable {
         [red, green, blue].map { UInt8(max(0, min(255, (transform($0) * 255).rounded()))) }
     }
 
-    var palette: (main: [UInt8], dark: [UInt8], light: [UInt8]) { (main, dark, light) }
+    /// The accent colour as palette overrides for the three orange slots the music screen uses.
+    var slots: [ColorId: RGB] {
+        func rgb(_ c: [UInt8]) -> RGB { RGB(c[0], c[1], c[2]) }
+        return [.orangeLight: rgb(light), .orange: rgb(main), .orangeDark: rgb(dark)]
+    }
     var main: [UInt8] { rgb { $0 } }
     var dark: [UInt8] { rgb { $0 * 0.35 } }
     var light: [UInt8] { rgb { $0 + (1 - $0) * 0.35 } }

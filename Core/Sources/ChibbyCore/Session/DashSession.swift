@@ -281,7 +281,9 @@ public final class DashSession: @unchecked Sendable {
         }
     }
 
-    private func requestSabMode() async {
+    /// Asks the dash for the screen once more (command 0x0A), outside the opening retry: for a
+    /// rider who went back to the dash's own screen and wants the phone screen again.
+    public func requestSabMode() async {
         // A failed request is not fatal: the retry and the watchdog carry on.
         try? await input.requestSabMode(requestId: requestIds.nextId())
     }
