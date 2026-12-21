@@ -25,8 +25,8 @@ struct ButtonPress: Identifiable {
     var function: ButtonFunction? { ButtonFunction(rawValue: raw) }
 }
 
-/// Connects to the dash, runs the RoadSync security handshake and button
-/// assignments, then reports every handlebar press. Everything runs on the main queue.
+/// Connects to the dash, runs the RoadSync security handshake and button assignments, then
+/// hands the link to the dash engine. Everything runs on the main queue.
 final class SABClient: NSObject, ObservableObject {
     enum Phase: String {
         case idle = "Not connected"
@@ -53,7 +53,7 @@ final class SABClient: NSObject, ObservableObject {
     private var lastPhoneScreenRequest: Date?
     private var readyAt: Date?
     private var setupTask: UIBackgroundTaskIdentifier = .invalid
-    let ride = RideState()
+    let dash = DashModel()
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -85,6 +85,9 @@ final class SABClient: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,
                                              CBCentralManagerOptionRestoreIdentifierKey: "chibby.central"])
+        dash.music.onCommand = { [weak self] outcome in
+            DispatchQueue.main.async { self?.note("   ↳ \(outcome)") }
+        }
     }
 
     // MARK: Public actions
@@ -162,7 +165,11 @@ final class SABClient: NSObject, ObservableObject {
     func requestPhoneScreen() {
         guard let session else { note("Not connected", error: true); return }
         note("Asking the dash for the phone screen")
-        Task { await session.requestSabMode() }
+        if dash.engine.attachedSession != nil {
+            dash.engine.requestHandover()
+        } else {
+            Task { await session.requestSabMode() }
+        }
     }
 
     /// Asks the dash for the phone screen. Retries are driven by Bluetooth events (the dash
@@ -213,7 +220,7 @@ final class SABClient: NSObject, ObservableObject {
             readyAt = Date()
             phoneScreenAttempts = 0
             lastPhoneScreenRequest = Date()
-            note("✅ Ready. Press every handlebar button once and watch the list.")
+            note("✅ Ready")
             await startSession()
             endSetupTime()
         } catch is CancellationError {
@@ -367,8 +374,8 @@ final class SABClient: NSObject, ObservableObject {
 
     // MARK: Dash session
 
-    /// Starts projecting: the session asks for the phone screen, keeps one command in flight,
-    /// matches receipts and repaints the remembered screen whenever the dash grants it.
+    /// Starts projecting: the session asks for the phone screen, keeps one command in flight and
+    /// matches receipts; the engine draws its pages through it and takes the handlebar presses.
     @MainActor
     private func startSession() async {
         guard let control = characteristics[SAB.DataCommunication.controlPoint] else { return }
@@ -385,32 +392,20 @@ final class SABClient: NSObject, ObservableObject {
                 case .screenWriteFailed(let reason):
                     self?.note("Screen not shown: \(reason)", error: true)
                 case .buttonPressed, .modeChanged:
-                    break   // handled where the notification arrives, with the raw byte
+                    break   // the engine's
                 }
             }
         }
         await session.start()
-        pushScreen()
+        if Features.drawOnDash { dash.engine.attach(session: session) }
     }
 
     private func stopSession() {
+        dash.engine.detach()
         session?.stop()
         session = nil
         sessionEvents?.cancel()
         sessionEvents = nil
-    }
-
-    /// Shows the music screen. The session writes it only when it differs from what the dash
-    /// already shows, and holds it until the dash grants the screen.
-    @MainActor
-    func pushScreen() {
-        guard let session, phase == .ready, Features.drawOnDash else { return }
-        ride.refresh()
-        let screen = ride.musicScreen(requestId: 0)
-        Task { @MainActor [weak self] in
-            do { try await session.show(screen) } catch DashSessionError.stopped {
-            } catch { self?.note("Screen not shown: \(error)", error: true) }
-        }
     }
 
     @MainActor
@@ -604,11 +599,9 @@ extension SABClient: CBPeripheralDelegate {
             let press = ButtonPress(raw: byte)
             presses.insert(press, at: 0)
             note("🔘 BUTTON \(press.function?.label ?? "unknown") (\(value.hex))")
-            session?.receive(functionNotification: value)
             switch press.function {
             case .modeSAB:
                 dashMode = .phone
-                Task { @MainActor in self.pushScreen() }
             case .modeHU:
                 dashMode = .bike
             case .volumeMute where dashMode != .phone:
@@ -617,19 +610,13 @@ extension SABClient: CBPeripheralDelegate {
             default:
                 break
             }
-            if let function = press.function {
+            if let function = press.function, function != .modeSAB, function != .modeHU {
                 // Holding a button makes the dash repeat it every ~0.2-0.4 s: act once per press.
-                if let last = lastAction, last.function == function, Date().timeIntervalSince(last.at) < 0.45 {
-                    lastAction = (function, Date())
-                    return
-                }
+                let repeated = lastAction.map { $0.function == function && Date().timeIntervalSince($0.at) < 0.45 } ?? false
                 lastAction = (function, Date())
-                ButtonActions.handle(function) { [weak self] in self?.note("   ↳ \($0)") }
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(nanoseconds: 600_000_000)
-                    self?.pushScreen()
-                }
+                if repeated { return }
             }
+            session?.receive(functionNotification: value)
             return
         }
         if c.uuid == SAB.DataCommunication.controlPoint {
@@ -640,10 +627,10 @@ extension SABClient: CBPeripheralDelegate {
             return
         }
         if c.uuid == CBUUID(string: "2A19") {
-            // The dash pings every 10 s: a free moment to catch play-state changes.
-            session?.tick()
+            // The dash pings every 10 s: the one regular wake iOS gives us in the background.
+            if dash.engine.attachedSession == nil { session?.tick() }
+            dash.wake(fromBike: true)
             retryPhoneScreenIfNeeded()
-            Task { @MainActor in self.pushScreen() }
             return
         }
         if let waiter = notificationWaiters.removeValue(forKey: c.uuid) {

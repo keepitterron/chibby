@@ -8,6 +8,7 @@ struct ChibbyApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(client)
+                .environmentObject(client.dash)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }

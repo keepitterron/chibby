@@ -1,23 +1,27 @@
 # Chibby
 
 Chibby is a personal iPhone app for one bike, a 2026 Honda CB650R. It links the bike's colour TFT
-dash and handlebar switch to the phone over Bluetooth, replacing Honda RoadSync. The handlebar
-switch controls Spotify, or whatever else is playing, through system-wide media commands.
+dash and handlebar switch to the phone over Bluetooth, replacing Honda RoadSync. The dash shows
+Chibby's own pages, and the handlebar switch moves through them and controls Spotify, or whatever
+else is playing, through system-wide media commands.
 
 ## What it does today
 
-| Handlebar button | Action |
-|---|---|
-| Select | play / pause |
-| Back | play / pause |
-| Next | next track |
-| Previous | previous track |
+The dash shows a carousel with two pages, weather and music. Previous and Next move through it,
+Select opens a page and Menu returns to the carousel from anywhere.
+
+| Page | Shows | Buttons |
+|---|---|---|
+| Weather | place, temperature, sky | Select refreshes, Back returns |
+| Music | playing or paused | Back plays / pauses, Select and Next skip forward, Previous skips back |
 
 - Connects by itself when the ignition is turned on; iOS reconnects in the background.
 - Switches the dash to phone mode, so the buttons are passed to the phone.
-- Draws a music screen on the dash: playing or paused, with play/pause and next on the action icons.
+- The home screen mirrors the dash and has the same buttons to tap. With no bike connected it
+  is a preview of the same pages.
 - Acts once per press; the dash's auto-repeat while a button is held is ignored.
-- Uses no GPS, network or account.
+- Weather comes from [Open-Meteo](https://open-meteo.com), asked with the phone's location
+  rounded to about 1 km. No account.
 
 ## How it works
 
@@ -30,20 +34,24 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 3. Button setup: the phone registers the button functions it wants (27 small writes).
 4. Phone screen: the phone asks the dash to switch to phone mode, in which the buttons are
    passed to the phone instead of the dash's own menus.
-5. Presses: each press arrives as a single byte (`01` previous, `02` next, `03` back, `04` select)
-   and is turned into a system media command, the same kind Control Center sends.
+5. Pages: the phone draws its pages on the dash as small frames (header, icons, two lines of text).
+6. Presses: each press arrives as a single byte (`01` previous, `02` next, `03` back, `04` select)
+   and goes to the page on top, which navigates or sends a system media command, the same kind
+   Control Center sends.
 
 ## Layout
 
 `App/` is the iOS app:
 
 - `Sources/ChibbyApp.swift`: app entry point, menu and device list
-- `Sources/HomeView.swift`: home screen with status, last button and button map
+- `Sources/HomeView.swift`: home screen with the connection status and the dash mirror
+- `Sources/DashMirrorView.swift`: the mirrored dash page and its tappable buttons
+- `Sources/DashModel.swift`: the dash engine and the mirror state the home screen draws
 - `Sources/SABClient.swift`: CoreBluetooth, auto-connect, handshake, phone screen, buttons
 - `Sources/SABProtocol.swift`: UUIDs and button codes
 - `Sources/SABCrypto.swift`: RSA to AES key exchange, validation, CRC-16
-- `Sources/ButtonActions.swift`: button to system media command
-- `Sources/RideState.swift`: audio-playing state and the music screen shown on the dash
+- `Sources/PhoneMusic.swift`: system media commands and the audio-playing state
+- `Sources/PhoneWeather.swift`: location, network and storage for the weather
 - `Sources/DashSettings.swift`: feature switches and the accent colour theme
 - `Tests/main.swift`: crypto self-tests
 - `project.yml`, `Config/`, `install-device.sh`: XcodeGen project, signing config, device install
@@ -57,6 +65,9 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - `Session/`: `DashSession`, which keeps one command in flight, matches receipts, asks for the
   phone screen until the dash grants it, repaints on grant and keeps the status bar alive
 - `Screens/`: screen presets
+- `Cluster/`: `DashEngine`, the dash UI: the carousel, the music and weather pages, pop-ups, and
+  the mirror the phone draws
+- `Weather/`: the forecast source: Open-Meteo requests, parsing, refresh policy and cache rules
 
 It builds and tests on macOS and Linux.
 
@@ -74,7 +85,7 @@ bash install-device.sh <device-id>
 Tests:
 
 ```bash
-cd Core && swift test          # protocol and session tests, macOS or Linux
+cd Core && swift test          # protocol, session, dash engine and weather tests, macOS or Linux
 cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABProtocol.swift Tests/main.swift && /tmp/chibby-test   # crypto, on a Mac
 ```
 
