@@ -140,4 +140,125 @@ public enum LiveScreenPresets {
             contentTextColorIdLine2: nil
         )
     }
+
+    /// Weather reading: temperature and sky on the first line, the place on the second, cancel on
+    /// the left action and retry on the right.
+    ///
+    /// The content icon is `FORECAST`, never a weather condition: the condition icons are drawn
+    /// only by the carousel entry, a menu screen. It reaches the wire only while there is no
+    /// location line; with one, the cluster rejects the frame at the `contentIconId` byte.
+    public static func weather(
+        requestId: Int,
+        header: String,
+        temperatureAndCondition: String,
+        location: String
+    ) -> ProjectionFrame.LiveScreen {
+        let contentIcon: IconId = location.isEmpty ? .forecast : .icNone
+        return ProjectionFrame.LiveScreen(
+            requestId: requestId,
+            headerBgColorId: .grey,
+            headerText: header,
+            headerTextColorId: .pureWhite,
+            bodyBgColorId: .grey,
+            leftActionIconId: .liveArrowLeft,
+            leftActionIconTintColorId: .pureBlack,
+            leftActionContentIconId: .liveCancelTwoButtons,
+            leftActionContentIconTintColorId: .pureWhite,
+            leftActionBgColorId: .greyLight,
+            rightActionIconId: .liveArrowRight,
+            rightActionIconTintColorId: .pureBlack,
+            rightActionContentIconId: .liveRetry,
+            rightActionContentIconTintColorId: .pureWhite,
+            rightActionBgColorId: .greyLight,
+            contentBgColorId: .greyDark,
+            contentIconId: contentIcon,
+            contentIconTintColorId: contentIcon == .icNone ? nil : .pureWhite,
+            contentTextLine1: temperatureAndCondition,
+            contentTextColorIdLine1: .pureWhite,
+            contentTextLine2: location,
+            contentTextColorIdLine2: location.isEmpty ? nil : .pureWhite
+        )
+    }
+
+    /// Weather page with no reading: the no-weather icon and the standby line, no actions.
+    public static func weatherStandby(requestId: Int, header: String, empty: String) -> ProjectionFrame.LiveScreen {
+        ProjectionFrame.LiveScreen(
+            requestId: requestId,
+            headerBgColorId: .grey,
+            headerText: header,
+            headerTextColorId: .pureWhite,
+            bodyBgColorId: .grey,
+            leftActionIconId: .icNone,
+            leftActionIconTintColorId: nil,
+            leftActionContentIconId: nil,
+            leftActionContentIconTintColorId: nil,
+            leftActionBgColorId: nil,
+            rightActionIconId: .icNone,
+            rightActionIconTintColorId: nil,
+            rightActionContentIconId: nil,
+            rightActionContentIconTintColorId: nil,
+            rightActionBgColorId: nil,
+            contentBgColorId: .greyDark,
+            contentIconId: .noWeather,
+            contentIconTintColorId: .pureWhite,
+            contentTextLine1: empty,
+            contentTextColorIdLine1: .pureWhite,
+            contentTextLine2: "",
+            contentTextColorIdLine2: nil
+        )
+    }
+
+    /// Volume level: a five-step level icon and the percentage, or the mute word while muted.
+    ///
+    /// The level moves with up and down on the handlebar (`PREVIOUS` and `NEXT` come from the
+    /// vertical axis of the cross), so the two blocks show up and down arrows; the sides and the
+    /// content icons are the ones the cluster accepts.
+    public static func volume(
+        requestId: Int,
+        header: String,
+        mutedText: String,
+        percent: Int,
+        isMuted: Bool
+    ) -> ProjectionFrame.LiveScreen {
+        let level: Int
+        if isMuted || percent <= 0 {
+            level = 0
+        } else {
+            level = ((min(max(percent, 1), 100) - 1) * 5) / 100 + 1
+        }
+        let contentIcon: IconId
+        switch level {
+        case 0: contentIcon = .volumeLevel0
+        case 1: contentIcon = .volumeLevel1
+        case 2: contentIcon = .volumeLevel2
+        case 3: contentIcon = .volumeLevel3
+        case 4: contentIcon = .volumeLevel4
+        case 5: contentIcon = .volumeLevel5
+        default: contentIcon = .volumeStatic
+        }
+        return ProjectionFrame.LiveScreen(
+            requestId: requestId,
+            headerBgColorId: .grey,
+            headerText: header,
+            headerTextColorId: .pureWhite,
+            bodyBgColorId: .grey,
+            leftActionIconId: .liveArrowUp,
+            leftActionIconTintColorId: .pureBlack,
+            leftActionContentIconId: .liveVolumeDown,
+            leftActionContentIconTintColorId: .pureWhite,
+            leftActionBgColorId: .greyLight,
+            rightActionIconId: .liveArrowDown,
+            rightActionIconTintColorId: .pureBlack,
+            rightActionContentIconId: .liveVolumeUp,
+            rightActionContentIconTintColorId: .pureWhite,
+            rightActionBgColorId: .greyLight,
+            contentBgColorId: .greyDark,
+            contentIconId: contentIcon,
+            contentIconTintColorId: .pureWhite,
+            contentTextLine1: isMuted ? mutedText : "\(percent)%",
+            contentTextColorIdLine1: .pureWhite,
+            contentTextLine2: "",
+            contentTextColorIdLine2: nil
+        )
+    }
 }
