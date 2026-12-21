@@ -17,6 +17,7 @@ struct HomeView: View {
                 DashMirrorView(state: dash.state,
                                onTap: dash.tap,
                                onRequestScreen: client.ensurePhoneScreen)
+                RidesCard()
                 Text("Turn the key and Chibby connects by itself. Keep it in the app switcher: iOS won't relaunch an app you swipe away.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)

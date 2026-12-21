@@ -41,6 +41,11 @@ final class PhoneWeather: WeatherPageSource, @unchecked Sendable {
         Task { await source.refreshIfStale() }
     }
 
+    /// The full readings, for the ride log: the current one, then every change.
+    func readings() async -> AsyncStream<WeatherInfo?> {
+        await source.updates()
+    }
+
     func changes() -> AsyncStream<Void> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))

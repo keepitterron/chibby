@@ -9,6 +9,7 @@ struct ChibbyApp: App {
             ContentView()
                 .environmentObject(client)
                 .environmentObject(client.dash)
+                .environmentObject(client.rides)
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }

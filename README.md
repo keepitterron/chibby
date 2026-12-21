@@ -20,6 +20,9 @@ Select opens a page and Menu returns to the carousel from anywhere.
 - The home screen mirrors the dash and has the same buttons to tap. With no bike connected it
   is a preview of the same pages.
 - Acts once per press; the dash's auto-repeat while a button is held is ignored.
+- Records a ride whenever the bike is connected, from the phone's GPS and barometer: route,
+  distance, moving time, speed, climb, stops, curves and estimated lean angle. Rides are kept on
+  the phone, listed under Rides, and exported as GPX.
 - Weather comes from [Open-Meteo](https://open-meteo.com), asked with the phone's location
   rounded to about 1 km. No account.
 
@@ -52,6 +55,8 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - `Sources/SABCrypto.swift`: RSA to AES key exchange, validation, CRC-16
 - `Sources/PhoneMusic.swift`: system media commands and the audio-playing state
 - `Sources/PhoneWeather.swift`: location, network and storage for the weather
+- `Sources/RideModel.swift`: ride recording from GPS, barometer and battery state
+- `Sources/RidesView.swift`: the ride log, a ride's map, stats and speed chart, GPX export
 - `Sources/DashSettings.swift`: feature switches and the accent colour theme
 - `Tests/main.swift`: crypto self-tests
 - `project.yml`, `Config/`, `install-device.sh`: XcodeGen project, signing config, device install
@@ -68,6 +73,9 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - `Cluster/`: `DashEngine`, the dash UI: the carousel, the music and weather pages, pop-ups, and
   the mirror the phone draws
 - `Weather/`: the forecast source: Open-Meteo requests, parsing, refresh policy and cache rules
+- `Ride/`: the ride recorder, metrics (distance, speed, elevation, stops, curves, lean), the
+  on-disk ride store and the GPX, GeoJSON and CSV exports
+- `Geo/`: great-circle geometry
 
 It builds and tests on macOS and Linux.
 
@@ -85,7 +93,7 @@ bash install-device.sh <device-id>
 Tests:
 
 ```bash
-cd Core && swift test          # protocol, session, dash engine and weather tests, macOS or Linux
+cd Core && swift test          # protocol, session, dash engine, weather and ride tests, macOS or Linux
 cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABProtocol.swift Tests/main.swift && /tmp/chibby-test   # crypto, on a Mac
 ```
 
@@ -94,7 +102,9 @@ cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABPr
 1. In the dash's Bluetooth menu, delete RoadSync's phone pairing (the dash keeps one phone key at a time).
 2. Turn the ignition on, open Chibby, tap the wrench, then Devices, then Scan, and select
    `HONDA BTU ...`. Accept the iOS pairing prompt.
-3. After that it connects on its own at ignition. Do not force-quit the app: iOS does not
+3. Allow location "Always" (Rides shows a button for it), so rides are recorded with the phone
+   locked.
+4. After that it connects on its own at ignition. Do not force-quit the app: iOS does not
    relaunch a force-quit app.
 
 ## Care with the dash

@@ -28,11 +28,13 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Chibby
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Chibby connects to your Honda dashboard over Bluetooth to draw its screens and read the handlebar buttons.
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Chibby uses your approximate location to show the local weather on the dash.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Chibby uses your location to record your rides and to show the local weather on the dash.
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Chibby records a ride whenever the bike is connected, also with the phone locked in your pocket.
+        INFOPLIST_KEY_NSMotionUsageDescription: Chibby reads the barometer to measure climbs and descents on a ride.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
     info:
       path: Sources/Info.plist
       properties:
-        UIBackgroundModes: [bluetooth-central]
+        UIBackgroundModes: [bluetooth-central, location]
         UILaunchScreen: {}

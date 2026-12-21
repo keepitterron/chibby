@@ -54,6 +54,7 @@ final class SABClient: NSObject, ObservableObject {
     private var readyAt: Date?
     private var setupTask: UIBackgroundTaskIdentifier = .invalid
     let dash = DashModel()
+    private(set) lazy var rides = RideModel(weather: dash.weather)
 
     private var central: CBCentralManager!
     private var peripheral: CBPeripheral?
@@ -221,6 +222,7 @@ final class SABClient: NSObject, ObservableObject {
             phoneScreenAttempts = 0
             lastPhoneScreenRequest = Date()
             note("✅ Ready")
+            rides.start(vehicleId: p.identifier.uuidString, vehicleName: vehicle?.defaultName ?? connectedName)
             await startSession()
             endSetupTime()
         } catch is CancellationError {
@@ -559,6 +561,7 @@ extension SABClient: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         flow?.cancel()
         stopSession()
+        rides.stop()
         failAllWaiters(GATTError(description: "disconnected"))
         if phase != .failed { phase = .idle }
         dashMode = .unknown
