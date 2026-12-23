@@ -100,6 +100,10 @@ public protocol PageProvider: AnyObject, Sendable {
 
     var onResumeBehavior: ResumeBehavior { get }
 
+    /// Whether the page has nothing left to show. The engine pops a finished page before it would
+    /// paint it; the root page stays whatever it says.
+    var isFinished: Bool { get }
+
     func render(requestId: Int) -> PageFrame
 
     func onInput(_ functionId: FunctionId) -> NavigationAction
@@ -111,6 +115,10 @@ public protocol PageProvider: AnyObject, Sendable {
     /// Deliberately without a default implementation: a page the mirror cannot reach is a function
     /// the rider has on the handlebar and not on the phone.
     func mirror() -> MirrorPage
+}
+
+extension PageProvider {
+    public var isFinished: Bool { false }
 }
 
 /// The request id a page renders with when it is only being read for the mirror.

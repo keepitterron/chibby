@@ -11,12 +11,14 @@ import Foundation
 public enum RootMenuItem: String, CaseIterable, Sendable {
     case weather
     case music
+    case playlists
     case volume
 
     public var title: ClusterToken {
         switch self {
         case .weather: return .headerWeather
         case .music: return .headerMusic
+        case .playlists: return .headerPlaylists
         case .volume: return .headerVolume
         }
     }
@@ -24,7 +26,7 @@ public enum RootMenuItem: String, CaseIterable, Sendable {
     public var iconId: IconId {
         switch self {
         case .weather: return .weatherSunAndCloud
-        case .music: return .music
+        case .music, .playlists: return .music
         case .volume: return .volume
         }
     }
@@ -32,7 +34,7 @@ public enum RootMenuItem: String, CaseIterable, Sendable {
     public var headerBgColorId: ColorId {
         switch self {
         case .weather: return .grey
-        case .music: return .orange
+        case .music, .playlists: return .orange
         case .volume: return .grey
         }
     }
@@ -40,7 +42,7 @@ public enum RootMenuItem: String, CaseIterable, Sendable {
     public var bodyBgColorId: ColorId {
         switch self {
         case .weather: return .greyLight
-        case .music: return .orangeLight
+        case .music, .playlists: return .orangeLight
         case .volume: return .greyLight
         }
     }
@@ -61,8 +63,8 @@ struct RootMenuFocus: Equatable {
 
 /// Root page: a vertical carousel of features rendered as a menu screen.
 ///
-/// `PREVIOUS` moves the cursor up, `NEXT` down, `SELECT` opens the entry and `MENU` returns to the
-/// root. The cursor clamps instead of wrapping, and the arrows say so: up on all but the first
+/// `PREVIOUS` moves the cursor up, `NEXT` down, `SELECT` opens the entry, `MENU` returns to the root
+/// and `VOLUME_MUTE` toggles play/pause of the player, if any. The cursor clamps instead of wrapping, and the arrows say so: up on all but the first
 /// entry, down on all but the last, right while the entry can be opened.
 ///
 /// The entries are read on every frame, because the layout can change while the carousel is on the
@@ -116,15 +118,17 @@ public final class RootMenuPageProvider: PageProvider, @unchecked Sendable {
     }
 
     public var selectedItem: RootMenuItem {
-        items[selectionIndex]
+        let list = items
+        return list[lock.synchronized { focus.index(in: list) }]
     }
 
     /// The arrow, the press and the mirror's open zone all read this one property, so they cannot
-    /// disagree. Every entry Chibby has can always be opened: the weather page is where a missing
-    /// reading is asked for.
+    /// disagree. Playlists open while the player has some; every other entry can always be
+    /// opened: the weather page is where a missing reading is asked for.
     private func canEnter(_ item: RootMenuItem) -> Bool {
         switch item {
         case .weather, .music, .volume: return true
+        case .playlists: return music?.playlists.isEmpty == false
         }
     }
 
@@ -150,7 +154,7 @@ public final class RootMenuPageProvider: PageProvider, @unchecked Sendable {
                 line1 = title
                 line2 = music?.artist ?? ""
             }
-        case .volume:
+        case .playlists, .volume:
             break
         }
 
@@ -187,21 +191,25 @@ public final class RootMenuPageProvider: PageProvider, @unchecked Sendable {
         ))
     }
 
-    /// Four zones, one per branch of ``onInput(_:)``. There is no volume zone: the carousel owns no
-    /// volume control, so a volume key does nothing here. `open` is the one zone that can be handed
+    /// One zone per branch of ``onInput(_:)``, play/pause only with a player. There is no volume zone:
+    /// `VOLUME_UP` and `VOLUME_DOWN` do nothing here. `open` is the one zone that can be handed
     /// over disabled.
     public func mirror() -> MirrorPage {
         let list = items
         let index = lock.synchronized { focus.index(in: list) }
+        var actions = [
+            MirrorAction(.carouselPrevious, .previous, .up),
+            MirrorAction(.carouselNext, .next, .down),
+            MirrorAction(.open, .select, .primary, enabled: canEnter(list[index])),
+        ]
+        if let music {
+            actions.append(MirrorAction(music.playPauseToken, .volumeMute, .right))
+        }
+        actions.append(MirrorAction(.openRootMenu, .menu, .header))
         return MirrorPage.of(
             name,
             frame: render(requestId: mirrorRequestId),
-            actions: [
-                MirrorAction(.carouselPrevious, .previous, .up),
-                MirrorAction(.carouselNext, .next, .down),
-                MirrorAction(.open, .select, .primary, enabled: canEnter(list[index])),
-                MirrorAction(.openRootMenu, .menu, .header),
-            ],
+            actions: actions,
             menuPosition: MirrorMenuPosition(index: index, count: list.count)
         )
     }
@@ -227,6 +235,9 @@ public final class RootMenuPageProvider: PageProvider, @unchecked Sendable {
             return .next(pageFactory(item))
         case .menu:
             return .reset
+        case .volumeMute:
+            music?.togglePlayPause()
+            return .none
         default:
             return .none
         }

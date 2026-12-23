@@ -318,11 +318,12 @@ public final class BaseStateManager: @unchecked Sendable {
         }
     }
 
-    /// Renders the page on top and publishes it: the mirror first, the write after, the verdict
+    /// Pops the finished pages, renders the one on top and publishes it: the mirror first, the write after, the verdict
     /// last. That order leaves a refused frame painted in the mirror and marked as such, which is
     /// the truth: the dash still shows the previous page.
     private func projectActivePage() async {
         let target = lock.synchronized { self.target }
+        while let top = stack.peek(), top.isFinished, stack.pop() != nil {}
         guard let page = stack.peek() else { return }
         switch target {
         case .stopped:

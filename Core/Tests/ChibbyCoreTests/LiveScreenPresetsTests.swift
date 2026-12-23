@@ -14,15 +14,14 @@ final class LiveScreenPresetsTests: XCTestCase {
             requestId: 0x05,
             header: "Music",
             title: "Song",
-            artist: "Artist",
-            playing: false
+            artist: "Artist"
         )
         let encoded = try frame.encode()
 
         let expected: [UInt8] = [
             0x01, 0x05, 0x0E, 0x05, 0x4D, 0x75, 0x73, 0x69, 0x63, 0x00,
             0x02, 0x0E,
-            0x01, 0x01, 0x03, 0x00, 0x0D, // Left action 5-tuple
+            0x01, 0x01, 0x06, 0x00, 0x0D, // Left action 5-tuple
             0x02, 0x01, 0x05, 0x00, 0x0D, // Right action 5-tuple
             0x0F, 0x00,
             0x04, 0x53, 0x6F, 0x6E, 0x67, 0x00,
@@ -34,13 +33,17 @@ final class LiveScreenPresetsTests: XCTestCase {
 
     // MARK: Music
 
-    func testPlayingShowsPauseAndPausedShowsPlay() {
-        XCTAssertEqual(IconId.livePause, LiveScreenPresets.music(requestId: 1, header: "M", title: "t", artist: "a", playing: true).leftActionContentIconId)
-        XCTAssertEqual(IconId.livePlay, LiveScreenPresets.music(requestId: 1, header: "M", title: "t", artist: "a", playing: false).leftActionContentIconId)
+    func testMusicShowsPreviousTrackOnTheLeftAndNextOnTheRight() {
+        let frame = LiveScreenPresets.music(requestId: 1, header: "M", title: "t", artist: "a")
+        XCTAssertEqual(.liveArrowLeft, frame.leftActionIconId)
+        XCTAssertEqual(.liveRetry, frame.leftActionContentIconId)
+        XCTAssertEqual(.liveArrowRight, frame.rightActionIconId)
+        XCTAssertEqual(.liveNext, frame.rightActionContentIconId)
+        XCTAssertEqual(.icNone, frame.contentIconId)
     }
 
     func testMissingTitleShowsTheHeader() throws {
-        let frame = LiveScreenPresets.music(requestId: 1, header: "Music", title: "", artist: "", playing: true)
+        let frame = LiveScreenPresets.music(requestId: 1, header: "Music", title: "", artist: "")
         XCTAssertEqual("Music", frame.contentTextLine1)
         XCTAssertEqual("", frame.contentTextLine2)
         XCTAssertNil(frame.contentTextColorIdLine2)
@@ -48,12 +51,12 @@ final class LiveScreenPresetsTests: XCTestCase {
     }
 
     func testShouldTakeTheHeaderFromItsCaller() {
-        XCTAssertEqual("HEADER", LiveScreenPresets.music(requestId: 1, header: "HEADER", title: "t", artist: "a", playing: true).headerText)
+        XCTAssertEqual("HEADER", LiveScreenPresets.music(requestId: 1, header: "HEADER", title: "t", artist: "a").headerText)
     }
 
     func testLongTitleIsTruncatedToThirtyBytesOnTheWire() throws {
         let title = String(repeating: "ñ", count: 20)
-        let encoded = [UInt8](try LiveScreenPresets.music(requestId: 1, header: "M", title: title, artist: "", playing: true).encode())
+        let encoded = [UInt8](try LiveScreenPresets.music(requestId: 1, header: "M", title: title, artist: "").encode())
         // cmd, req, headerBg, header TLV (1+1+1), body type, body bg, left 5, right 5, content bg, icon
         let line1Offset = 3 + 3 + 2 + 5 + 5 + 2
         XCTAssertEqual(30, encoded[line1Offset])
@@ -102,8 +105,8 @@ final class LiveScreenPresetsTests: XCTestCase {
 
     private var catalogue: [(String, ProjectionFrame.LiveScreen)] {
         [
-            ("music", LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist", playing: true)),
-            ("music without artist", LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "", playing: true)),
+            ("music", LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist")),
+            ("music without artist", LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "")),
             ("musicLoading", LiveScreenPresets.musicLoading(requestId: 1, header: "Loading")),
             ("musicError", LiveScreenPresets.musicError(requestId: 1, header: "App Error")),
             ("idle", LiveScreenPresets.idle(requestId: 1)),
@@ -135,7 +138,7 @@ final class LiveScreenPresetsTests: XCTestCase {
     /// The arrow of an action zone is drawn in `pureBlack` over the light shade of the zone.
     func testShouldTintEveryActionArrowBlack() {
         let screens = [
-            LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist", playing: true),
+            LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist"),
             LiveScreenPresets.musicError(requestId: 1, header: "Music"),
         ]
         for screen in screens {
@@ -148,7 +151,7 @@ final class LiveScreenPresetsTests: XCTestCase {
     }
 
     func testShouldPaintBodyWithHeaderColourAndContentWithItsDarkShade() {
-        let music = LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist", playing: true)
+        let music = LiveScreenPresets.music(requestId: 1, header: "Music", title: "Title", artist: "Artist")
         XCTAssertEqual(music.headerBgColorId, music.bodyBgColorId)
         XCTAssertEqual(ColorId.orange, music.headerBgColorId)
         XCTAssertEqual(ColorId.orangeDark, music.contentBgColorId)

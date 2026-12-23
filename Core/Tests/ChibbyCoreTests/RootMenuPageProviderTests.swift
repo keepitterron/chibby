@@ -44,8 +44,8 @@ final class RootMenuPageProviderTests: XCTestCase {
     }
 
     func testCanonicalMenuItemOrder() {
-        XCTAssertEqual([.weather, .music, .volume], RootMenuItem.allCases)
-        XCTAssertEqual(["Weather", "Music", "Volume"], RootMenuItem.allCases.map { english.resolve($0.title) })
+        XCTAssertEqual([.weather, .music, .playlists, .volume], RootMenuItem.allCases)
+        XCTAssertEqual(["Weather", "Music", "Playlists", "Volume"], RootMenuItem.allCases.map { english.resolve($0.title) })
     }
 
     func testMovesTheCursorDownWhenNextIsPressed() {
@@ -261,6 +261,7 @@ final class RootMenuPageProviderTests: XCTestCase {
         let expected: [RootMenuItem: (ColorId, ColorId)] = [
             .weather: (.grey, .greyLight),
             .music: (.orange, .orangeLight),
+            .playlists: (.orange, .orangeLight),
             .volume: (.grey, .greyLight),
         ]
         let page = provider()
@@ -288,14 +289,47 @@ final class RootMenuPageProviderTests: XCTestCase {
             mirror.actions
         )
         XCTAssertEqual(.menu, mirror.kind)
-        XCTAssertEqual(MirrorMenuPosition(index: 0, count: 3), mirror.menuPosition)
+        XCTAssertEqual(MirrorMenuPosition(index: 0, count: 4), mirror.menuPosition)
     }
 
     func testDeclaresNoVolumeActions() {
         let functions = provider().mirror().actions.flatMap { [$0.functionId] + $0.aliases }
         XCTAssertFalse(functions.contains(.volumeUp))
         XCTAssertFalse(functions.contains(.volumeDown))
-        XCTAssertFalse(functions.contains(.volumeMute))
+        XCTAssertFalse(functions.contains(.volumeMute), "Nothing to play or pause without a player")
+    }
+
+    func testLongDownTogglesPlayPauseOnEveryEntry() {
+        let music = FakeMusic(playing: true, playlists: makePlaylists("Ride"))
+        let page = provider(music: music)
+        XCTAssertEqual(MirrorAction(.pause, .volumeMute, .right), page.mirror().action(at: .right))
+        for _ in RootMenuItem.allCases {
+            XCTAssertEqual(.none, page.onInput(.volumeMute))
+            _ = page.onInput(.next)
+        }
+        XCTAssertEqual(["toggle", "toggle", "toggle", "toggle"], music.calls.value)
+    }
+
+    // MARK: Playlists entry
+
+    func testThePlaylistsEntryShowsItsIconAndOpensItsPage() {
+        let page = provider(music: FakeMusic(playlists: makePlaylists("Ride")))
+        moveTo(.playlists, page)
+        let frame = menu(page)
+        XCTAssertEqual("Playlists", frame.headerText)
+        XCTAssertEqual(.music, frame.contentIconId)
+        XCTAssertEqual("", frame.contentTextLine1)
+        XCTAssertEqual(.menuArrowRight, frame.rightActionIconId)
+        XCTAssertEqual("playlists", page.onInput(.select).page?.name)
+    }
+
+    func testThePlaylistsEntryDoesNotOpenWithoutPlaylists() {
+        let page = provider(music: FakeMusic())
+        moveTo(.playlists, page)
+        XCTAssertEqual(.icNone, menu(page).rightActionIconId)
+        XCTAssertEqual(false, page.mirror().action(at: .primary)?.enabled)
+        XCTAssertEqual(.none, page.onInput(.select))
+        XCTAssertEqual([], built.value)
     }
 
     func testMirrorsTheProjectedHeaderAndContentLinesOfTheSelectedEntry() {
@@ -403,114 +437,124 @@ final class MusicPageProviderTests: XCTestCase {
 
     private let english = EnglishClusterText()
 
-    func testRendersTheTrackAndThePlaybackStateOnALiveScreen() {
-        let page = MusicPageProvider(music: FakeMusic(playing: true, title: "Bohemian Rhapsody", artist: "Queen"), copy: english)
-        let live = page.render(requestId: 42).live
+    private func page(_ music: FakeMusic) -> MusicPageProvider {
+        MusicPageProvider(music: music, copy: english)
+    }
+
+    private func lines(_ music: FakeMusic) -> [String?] {
+        let frame = page(music).render(requestId: 1)
+        return [frame.contentTextLine1, frame.contentTextLine2]
+    }
+
+    func testRendersTheTrackAndTheTrackBlocksOnALiveScreen() {
+        let live = page(FakeMusic(playing: true, title: "Bohemian Rhapsody", artist: "Queen")).render(requestId: 42).live
         XCTAssertEqual(42, live?.requestId)
+        XCTAssertEqual("Music", live?.headerText)
         XCTAssertEqual("Bohemian Rhapsody", live?.contentTextLine1)
         XCTAssertEqual("Queen", live?.contentTextLine2)
-        XCTAssertEqual(.livePause, live?.leftActionContentIconId)
+        XCTAssertEqual(.icNone, live?.contentIconId)
+        XCTAssertEqual(.liveRetry, live?.leftActionContentIconId)
+        XCTAssertEqual(.liveNext, live?.rightActionContentIconId)
     }
 
-    func testSaysPlayingOrPausedWithoutATitle() {
-        let music = FakeMusic(playing: true)
-        let page = MusicPageProvider(music: music, copy: english)
-        XCTAssertEqual("Playing", page.render(requestId: 1).live?.contentTextLine1)
-        music.set(playing: false)
-        XCTAssertEqual("Paused", page.render(requestId: 1).live?.contentTextLine1)
-        XCTAssertEqual(.livePlay, page.render(requestId: 1).live?.leftActionContentIconId)
+    func testPausedTakesThePlaceOfTheArtist() {
+        XCTAssertEqual(["Song", "Paused"], lines(FakeMusic(title: "Song", artist: "Artist")))
+        XCTAssertEqual(["Song", "Paused"], lines(FakeMusic(title: "Song")))
+        XCTAssertEqual(["Song", ""], lines(FakeMusic(playing: true, title: "Song")))
     }
 
-    func testBackTogglesPlayPauseWithoutPoppingThePage() {
-        let music = FakeMusic(volume: FakeVolume())
-        let page = MusicPageProvider(music: music, copy: english)
-        XCTAssertEqual(.none, page.onInput(.back))
-        XCTAssertEqual(["toggle"], music.calls.value)
+    func testSaysPlayingOrPausedOnOneLineWithoutATitle() {
+        XCTAssertEqual(["Playing", ""], lines(FakeMusic(playing: true, artist: "Artist")))
+        XCTAssertEqual(["Paused", ""], lines(FakeMusic(artist: "Artist")))
+        XCTAssertEqual(["Paused", ""], lines(FakeMusic(title: "")))
     }
 
-    func testSelectSkipsToTheNextTrackWithoutPoppingThePage() {
-        let music = FakeMusic(volume: FakeVolume())
-        let page = MusicPageProvider(music: music, copy: english)
-        XCTAssertEqual(.none, page.onInput(.select))
-        XCTAssertEqual(["next"], music.calls.value)
+    func testTheHeaderNamesTheSource() {
+        XCTAssertEqual("Spotify", page(FakeMusic(source: "Spotify")).render(requestId: 1).headerText)
+        XCTAssertEqual("Songs for the r...", page(FakeMusic(source: "Songs for the road home")).render(requestId: 1).headerText)
+        XCTAssertEqual("Music", page(FakeMusic(source: " ")).render(requestId: 1).headerText)
     }
 
-    func testPreviousAndNextAdjustTheVolumeWithAVolumeControl() {
+    func testBackAndSelectChangeTrackWithAndWithoutAVolumeControl() {
+        for volume in [FakeVolume(), nil] {
+            let music = FakeMusic(volume: volume)
+            let page = page(music)
+            XCTAssertEqual(.none, page.onInput(.back))
+            XCTAssertEqual(.none, page.onInput(.select))
+            XCTAssertEqual(["previous", "next"], music.calls.value)
+        }
+    }
+
+    func testLongDownTogglesPlayPauseWithAndWithoutAVolumeControl() {
+        for volume in [FakeVolume(), nil] {
+            let music = FakeMusic(volume: volume)
+            XCTAssertEqual(.none, page(music).onInput(.volumeMute))
+            XCTAssertEqual(["toggle"], music.calls.value)
+            XCTAssertEqual([], volume?.calls.value ?? [])
+        }
+    }
+
+    func testTheVerticalKeysAndTheirAliasesAdjustTheVolume() {
         let volume = FakeVolume()
         let music = FakeMusic(volume: volume)
-        let page = MusicPageProvider(music: music, copy: english)
-        XCTAssertEqual(.none, page.onInput(.previous))
-        XCTAssertEqual(.none, page.onInput(.next))
-        XCTAssertEqual(["up", "down"], volume.calls.value)
+        let page = page(music)
+        for functionId in [FunctionId.previous, .volumeUp, .next, .volumeDown] {
+            XCTAssertEqual(.none, page.onInput(functionId))
+        }
+        XCTAssertEqual(["up", "up", "down", "down"], volume.calls.value)
         XCTAssertEqual([], music.calls.value)
     }
 
-    func testDedicatedVolumeButtonsAdjustTheVolume() {
-        let volume = FakeVolume()
-        let page = MusicPageProvider(music: FakeMusic(volume: volume), copy: english)
-        _ = page.onInput(.volumeUp)
-        _ = page.onInput(.volumeDown)
-        _ = page.onInput(.volumeMute)
-        XCTAssertEqual(["up", "down", "mute"], volume.calls.value)
-    }
-
-    func testWithoutAVolumeControlPreviousAndNextChangeTrack() {
+    func testWithoutAVolumeControlTheVerticalKeysDoNothing() {
         let music = FakeMusic()
-        let page = MusicPageProvider(music: music, copy: english)
-        _ = page.onInput(.previous)
-        _ = page.onInput(.next)
-        _ = page.onInput(.volumeUp)
-        _ = page.onInput(.volumeMute)
-        XCTAssertEqual(["previous", "next"], music.calls.value)
+        let page = page(music)
+        for functionId in [FunctionId.previous, .volumeUp, .next, .volumeDown] {
+            XCTAssertEqual(.none, page.onInput(functionId))
+        }
+        XCTAssertEqual([], music.calls.value)
     }
 
     func testMenuResetsToTheRootMenu() {
-        XCTAssertEqual(.reset, MusicPageProvider(music: FakeMusic(), copy: english).onInput(.menu))
+        XCTAssertEqual(.reset, page(FakeMusic()).onInput(.menu))
     }
 
     func testRetainsStateOnResume() {
-        XCTAssertEqual(.retain, MusicPageProvider(music: FakeMusic(), copy: english).onResumeBehavior)
+        XCTAssertEqual(.retain, page(FakeMusic()).onResumeBehavior)
     }
 
     func testMirrorDeclaresOneZonePerReachableButton() {
-        let mirror = MusicPageProvider(music: FakeMusic(volume: FakeVolume()), copy: english).mirror()
         XCTAssertEqual(
             [
-                MirrorAction(.play, .back, .primary),
+                MirrorAction(.play, .volumeMute, .primary),
+                MirrorAction(.previousTrack, .back, .left),
                 MirrorAction(.nextTrack, .select, .right),
                 MirrorAction(.volumeUp, .previous, .up, aliases: [.volumeUp]),
                 MirrorAction(.volumeDown, .next, .down, aliases: [.volumeDown]),
-                MirrorAction(.volumeMute, .volumeMute, .left),
                 MirrorAction(.openRootMenu, .menu, .header),
             ],
-            mirror.actions
+            page(FakeMusic(volume: FakeVolume())).mirror().actions
         )
     }
 
-    func testMirrorLabelsThePrimaryZonePauseWhilePlaying() {
-        let mirror = MusicPageProvider(music: FakeMusic(playing: true), copy: english).mirror()
-        XCTAssertEqual(.pause, mirror.action(at: .primary)?.token)
-        XCTAssertEqual(.back, mirror.action(at: .primary)?.functionId)
-    }
-
-    func testMirrorWithoutAVolumeControlOffersTheTrackZones() {
-        let mirror = MusicPageProvider(music: FakeMusic(), copy: english).mirror()
+    func testMirrorWithoutAVolumeControlHasNoVerticalZones() {
         XCTAssertEqual(
             [
-                MirrorAction(.play, .back, .primary),
-                MirrorAction(.nextTrack, .select, .right, aliases: [.next]),
-                MirrorAction(.previousTrack, .previous, .left),
+                MirrorAction(.pause, .volumeMute, .primary),
+                MirrorAction(.previousTrack, .back, .left),
+                MirrorAction(.nextTrack, .select, .right),
                 MirrorAction(.openRootMenu, .menu, .header),
             ],
-            mirror.actions
+            page(FakeMusic(playing: true)).mirror().actions
         )
     }
 
-    func testTakesTheHeaderAndTheMissingTitleLineFromTheResolver() {
+    func testTakesTheHeaderAndTheStateLinesFromTheResolver() {
         let copy = ClusterText { "<\($0)>" }
-        let live = MusicPageProvider(music: FakeMusic(playing: true), copy: copy).render(requestId: 1).live
-        XCTAssertEqual("<\(ClusterToken.headerMusic)>", live?.headerText)
-        XCTAssertEqual("<\(ClusterToken.musicPlaying)>", live?.contentTextLine1)
+        let playing = MusicPageProvider(music: FakeMusic(playing: true), copy: copy).render(requestId: 1)
+        XCTAssertEqual("<\(ClusterToken.headerMusic)>", playing.headerText)
+        XCTAssertEqual("<\(ClusterToken.musicPlaying)>", playing.contentTextLine1)
+        let paused = MusicPageProvider(music: FakeMusic(title: "Song"), copy: copy).render(requestId: 1)
+        XCTAssertEqual("<\(ClusterToken.musicPaused)>", paused.contentTextLine2)
     }
 }
 
@@ -564,22 +608,36 @@ final class VolumePageProviderTests: XCTestCase {
         XCTAssertEqual(["down", "down"], volume.calls.value)
     }
 
-    func testSelectAndVolumeMuteToggleMute() {
+    func testSelectTogglesMuteAndLongDownTogglesPlayPause() {
         let volume = FakeVolume()
-        let page = VolumePageProvider(volume: volume, copy: english)
-        _ = page.onInput(.select)
-        _ = page.onInput(.volumeMute)
-        XCTAssertEqual(["mute", "mute"], volume.calls.value)
+        let music = FakeMusic(volume: volume)
+        let page = VolumePageProvider(volume: volume, music: music, copy: english)
+        XCTAssertEqual(.none, page.onInput(.select))
+        XCTAssertEqual(["mute"], volume.calls.value)
+        XCTAssertEqual([], music.calls.value)
+        XCTAssertEqual(.none, page.onInput(.volumeMute))
+        XCTAssertEqual(["mute"], volume.calls.value)
+        XCTAssertEqual(["toggle"], music.calls.value)
     }
 
-    func testMirrorDeclaresTheFiveZonesOfTheVolumePage() {
-        let mirror = VolumePageProvider(volume: FakeVolume(), copy: english).mirror()
+    func testWithoutAPlayerLongDownDoesNothing() {
+        let volume = FakeVolume()
+        let page = VolumePageProvider(volume: volume, copy: english)
+        XCTAssertEqual(.none, page.onInput(.volumeMute))
+        XCTAssertEqual([], volume.calls.value)
+        XCTAssertNil(page.mirror().action(at: .right))
+    }
+
+    func testMirrorDeclaresTheSixZonesOfTheVolumePage() {
+        let volume = FakeVolume()
+        let mirror = VolumePageProvider(volume: volume, music: FakeMusic(volume: volume), copy: english).mirror()
         XCTAssertEqual(
             [
                 MirrorAction(.volumeUp, .previous, .up, aliases: [.volumeUp]),
                 MirrorAction(.volumeDown, .next, .down, aliases: [.volumeDown]),
-                MirrorAction(.volumeMute, .select, .primary, aliases: [.volumeMute]),
+                MirrorAction(.volumeMute, .select, .primary),
                 MirrorAction(.goBack, .back, .left),
+                MirrorAction(.play, .volumeMute, .right),
                 MirrorAction(.openRootMenu, .menu, .header),
             ],
             mirror.actions

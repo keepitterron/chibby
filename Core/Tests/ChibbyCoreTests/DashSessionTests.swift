@@ -16,7 +16,7 @@ final class DashSessionTests: XCTestCase {
     }
 
     private func music(playing: Bool = true) -> ProjectionFrame.LiveScreen {
-        LiveScreenPresets.music(requestId: 0, header: "Music", title: "Starboy", artist: "The Weeknd", playing: playing)
+        LiveScreenPresets.music(requestId: 0, header: "Music", title: "Starboy", artist: playing ? "The Weeknd" : "Paused")
     }
 
     /// A session the dash has granted SAB mode to.

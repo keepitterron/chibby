@@ -15,11 +15,11 @@ public protocol PageProviderFactory: Sendable {
     func page(for item: RootMenuItem) -> any PageProvider
 }
 
-/// The factory of the Chibby dash: a carousel of music, weather and, when the phone can control
-/// it, volume.
+/// The factory of the Chibby dash: a carousel of weather, music, playlists while the player has
+/// some and volume while the phone can control it.
 ///
-/// The music page is kept for the session, because it only reads the player; the weather and volume
-/// pages are built fresh each time they are opened.
+/// The music page is kept for the session, because it only reads the player; the other pages
+/// are built fresh each time they are opened.
 public final class DefaultPageProviderFactory: PageProviderFactory, @unchecked Sendable {
 
     private let music: (any MusicControl)?
@@ -32,8 +32,9 @@ public final class DefaultPageProviderFactory: PageProviderFactory, @unchecked S
     private let lock = NSLock()
     private var musicPage: MusicPageProvider?
 
-    /// - Parameter entries: the carousel in the rider's order; `nil` shows weather and music, and
-    ///   volume when the player has a volume control.
+    /// - Parameter entries: the carousel in the rider's order; `nil` shows weather, music,
+    ///   playlists and volume. Playlists shows only while the player has some, volume only while the
+    ///   player has a volume control.
     public init(
         music: (any MusicControl)?,
         weather: (any WeatherPageSource)?,
@@ -46,10 +47,18 @@ public final class DefaultPageProviderFactory: PageProviderFactory, @unchecked S
         self.weather = weather
         self.copy = copy
         self.now = now
-        let hasVolume = music?.volume != nil
         let chosen = entries ?? RootMenuItem.allCases
-        let visible = chosen.filter { $0 != .volume || hasVolume }
-        self.entries = { visible }
+        self.entries = {
+            func available(_ item: RootMenuItem) -> Bool {
+                switch item {
+                case .weather, .music: return true
+                case .playlists: return music?.playlists.isEmpty == false
+                case .volume: return music?.volume != nil
+                }
+            }
+            let visible = chosen.filter(available)
+            return visible.isEmpty ? RootMenuItem.allCases.filter(available) : visible
+        }
         self.interrupts = interrupts
     }
 
@@ -72,10 +81,13 @@ public final class DefaultPageProviderFactory: PageProviderFactory, @unchecked S
         case .music:
             return musicLivePage() ?? standbyPage(for: item)
         case .weather:
-            return WeatherPageProvider(source: weather, volume: music?.volume, copy: copy, now: now)
+            return WeatherPageProvider(source: weather, music: music, copy: copy, now: now)
+        case .playlists:
+            guard let music else { return standbyPage(for: item) }
+            return PlaylistsPageProvider(music: music, copy: copy, musicPage: { self.page(for: .music) })
         case .volume:
             guard let volume = music?.volume else { return standbyPage(for: item) }
-            return VolumePageProvider(volume: volume, copy: copy)
+            return VolumePageProvider(volume: volume, music: music, copy: copy)
         }
     }
 
@@ -94,10 +106,10 @@ public final class DefaultPageProviderFactory: PageProviderFactory, @unchecked S
     /// player, the weather standby, so the carousel never leads nowhere.
     private func standbyPage(for item: RootMenuItem) -> any PageProvider {
         switch item {
-        case .music:
+        case .music, .playlists:
             return MusicPageProvider(music: SilentMusicControl(), copy: copy)
         case .weather, .volume:
-            return WeatherPageProvider(source: nil, copy: copy, now: now)
+            return WeatherPageProvider(source: nil, music: music, copy: copy, now: now)
         }
     }
 }
