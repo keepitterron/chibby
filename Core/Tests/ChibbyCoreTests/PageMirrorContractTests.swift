@@ -33,20 +33,29 @@ final class PageMirrorContractTests: XCTestCase {
     private static func weatherProbe(reading: WeatherPageModel?, volume: Bool) -> Probe {
         let weather = FakeWeather(reading)
         let fakeVolume = volume ? FakeVolume() : nil
-        return Probe(page: WeatherPageProvider(source: weather, volume: fakeVolume, copy: english)) {
-            weather.refreshes.value + (fakeVolume?.calls.value.count ?? 0)
+        let music = FakeMusic(volume: fakeVolume)
+        return Probe(page: WeatherPageProvider(source: weather, music: music, copy: english)) {
+            weather.refreshes.value + music.calls.value.count + (fakeVolume?.calls.value.count ?? 0)
         }
     }
 
     private static func rootProbe(at item: RootMenuItem) -> Probe {
+        let music = FakeMusic(playing: true, title: "Ride", artist: "Ana", playlists: makePlaylists("Ride"))
         let page = RootMenuPageProvider(
-            music: FakeMusic(playing: true, title: "Ride", artist: "Ana"),
+            music: music,
             weather: FakeWeather(viGo),
             pageFactory: { StubPage("\($0)") },
             copy: english
         )
         for _ in 0..<RootMenuItem.allCases.firstIndex(of: item)! { _ = page.onInput(.next) }
-        return Probe(page: page) { 0 }
+        return Probe(page: page) { music.calls.value.count }
+    }
+
+    private static func playlistsProbe(at index: Int) -> Probe {
+        let music = FakeMusic(playlists: makePlaylists("Ride", "Rain", "Home"))
+        let page = PlaylistsPageProvider(music: music, copy: english) { StubPage("music") }
+        for _ in 0..<index { _ = page.onInput(.next) }
+        return Probe(page: page) { music.calls.value.count }
     }
 
     private let scenarios: [Scenario] = {
@@ -71,8 +80,14 @@ final class PageMirrorContractTests: XCTestCase {
         }
         list.append(Scenario(label: "Volume") {
             let volume = FakeVolume()
-            return Probe(page: VolumePageProvider(volume: volume, copy: english)) { volume.calls.value.count }
+            let music = FakeMusic(volume: volume)
+            return Probe(page: VolumePageProvider(volume: volume, music: music, copy: english)) {
+                volume.calls.value.count + music.calls.value.count
+            }
         })
+        for index in 0..<3 {
+            list.append(Scenario(label: "Playlists at \(index)") { playlistsProbe(at: index) })
+        }
         return list
     }()
 
@@ -119,6 +134,27 @@ final class PageMirrorContractTests: XCTestCase {
         }
     }
 
+    /// Long down is play/pause wherever the rider is.
+    func testEveryPageTogglesPlayPauseOnVolumeMute() {
+        for scenario in scenarios {
+            let probe = scenario.probe()
+            let action = probe.page.mirror().actions.first { $0.functionId == .volumeMute }
+            XCTAssertTrue(action?.token == .play || action?.token == .pause, scenario.label)
+            XCTAssertEqual(.none, probe.page.onInput(.volumeMute), scenario.label)
+            XCTAssertEqual(1, probe.calls(), scenario.label)
+        }
+    }
+
+    func testNeverAContentIconWithTwoLines() {
+        for scenario in scenarios {
+            let frame = scenario.probe().page.render(requestId: 0)
+            if !(frame.contentTextLine1 ?? "").isEmpty, !(frame.contentTextLine2 ?? "").isEmpty {
+                XCTAssertEqual(.icNone, frame.contentIconId, scenario.label)
+            }
+            XCTAssertNoThrow(try frame.encode(), scenario.label)
+        }
+    }
+
     func testNoTextDrift() {
         for scenario in scenarios {
             let page = scenario.probe().page
@@ -150,8 +186,11 @@ final class ClusterTextTests: XCTestCase {
     func testTheEnglishWords() {
         let english = EnglishClusterText()
         XCTAssertEqual(
-            ["Weather", "Music", "Volume", "No Data", "Playing", "Paused", "Mute"],
-            [.headerWeather, .headerMusic, .headerVolume, .emptyData, .musicPlaying, .musicPaused, .volumeMute].map(english.resolve)
+            ["Weather", "Music", "Playlists", "Volume", "No Data", "Playing", "Paused", "of", "Mute"],
+            [
+                .headerWeather, .headerMusic, .headerPlaylists, .headerVolume, .emptyData, .musicPlaying, .musicPaused,
+                .positionOf, .volumeMute,
+            ].map(english.resolve)
         )
     }
 

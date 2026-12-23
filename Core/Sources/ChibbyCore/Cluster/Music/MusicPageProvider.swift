@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/// Live media card pushed when the rider selects the music entry of the carousel.
+/// Live media card pushed when the rider selects the music entry of the carousel, or plays a
+/// playlist.
 ///
-/// The layout puts play/pause on `BACK` (the left block) and the next track on `SELECT` (the right
-/// block); `MENU` goes back to the carousel. The vertical keys depend on what the phone can do:
+/// The horizontal keys change tracks: `BACK` (the left block) goes to the previous one and `SELECT`
+/// (the right block) to the next one. `VOLUME_MUTE` toggles play/pause and `MENU` goes back to the
+/// carousel. With a volume control `PREVIOUS`/`VOLUME_UP` raise and `NEXT`/`VOLUME_DOWN` lower the
+/// volume; without one they do nothing.
 ///
-/// - with a volume control, `PREVIOUS`/`VOLUME_UP` raise and `NEXT`/`VOLUME_DOWN` lower the volume
-///   and `VOLUME_MUTE` toggles mute;
-/// - without one, `PREVIOUS` goes to the previous track and `NEXT` to the next one, and the volume
-///   keys do nothing.
-///
-/// With no track title the first line says whether the player is playing or paused.
+/// The header names what is playing from. The lines are the track and its artist, whose place the
+/// paused word takes while the player is paused; with no track title a single line says whether it
+/// is playing or paused.
 public final class MusicPageProvider: PageProvider, @unchecked Sendable {
 
     public let name = "MusicPage"
@@ -27,32 +27,34 @@ public final class MusicPageProvider: PageProvider, @unchecked Sendable {
     public func render(requestId: Int) -> PageFrame {
         let playing = music.isPlaying
         let title = music.title ?? ""
+        let line1: String
+        let line2: String
+        if title.isEmpty {
+            line1 = copy.resolve(playing ? .musicPlaying : .musicPaused)
+            line2 = ""
+        } else {
+            line1 = title
+            line2 = playing ? music.artist ?? "" : copy.resolve(.musicPaused)
+        }
         return .live(LiveScreenPresets.music(
             requestId: requestId,
-            header: copy.resolve(.headerMusic),
-            title: title.isEmpty ? copy.resolve(playing ? .musicPlaying : .musicPaused) : title,
-            artist: music.artist ?? "",
-            playing: playing
+            header: DataHeader.text(music.source) ?? copy.resolve(.headerMusic),
+            title: line1,
+            artist: line2
         ))
     }
 
     /// Every zone states the effect its press has, not the button that reaches it.
     public func mirror() -> MirrorPage {
-        let playPause: MirrorActionToken = music.isPlaying ? .pause : .play
         var actions = [
-            MirrorAction(playPause, .back, .primary),
+            MirrorAction(music.playPauseToken, .volumeMute, .primary),
+            MirrorAction(.previousTrack, .back, .left),
+            MirrorAction(.nextTrack, .select, .right),
         ]
         if music.volume != nil {
             actions += [
-                MirrorAction(.nextTrack, .select, .right),
                 MirrorAction(.volumeUp, .previous, .up, aliases: [.volumeUp]),
                 MirrorAction(.volumeDown, .next, .down, aliases: [.volumeDown]),
-                MirrorAction(.volumeMute, .volumeMute, .left),
-            ]
-        } else {
-            actions += [
-                MirrorAction(.nextTrack, .select, .right, aliases: [.next]),
-                MirrorAction(.previousTrack, .previous, .left),
             ]
         }
         actions.append(MirrorAction(.openRootMenu, .menu, .header))
@@ -60,24 +62,19 @@ public final class MusicPageProvider: PageProvider, @unchecked Sendable {
     }
 
     public func onInput(_ functionId: FunctionId) -> NavigationAction {
-        let volume = music.volume
         switch functionId {
         case .menu:
             return .reset
         case .back:
-            music.togglePlayPause()
+            music.previous()
         case .select:
             music.next()
-        case .previous:
-            if let volume { volume.volumeUp() } else { music.previous() }
-        case .next:
-            if let volume { volume.volumeDown() } else { music.next() }
-        case .volumeUp:
-            volume?.volumeUp()
-        case .volumeDown:
-            volume?.volumeDown()
         case .volumeMute:
-            volume?.toggleMute()
+            music.togglePlayPause()
+        case .previous, .volumeUp:
+            music.volume?.volumeUp()
+        case .next, .volumeDown:
+            music.volume?.volumeDown()
         case .modeSab, .modeHu:
             break
         }

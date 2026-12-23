@@ -117,6 +117,8 @@ final class FakeMusic: MusicControl, @unchecked Sendable {
         var playing = false
         var title: String?
         var artist: String?
+        var source: String?
+        var playlists: [MusicPlaylist] = []
     }
 
     private let state = Locked(State())
@@ -124,12 +126,21 @@ final class FakeMusic: MusicControl, @unchecked Sendable {
     let fakeVolume: FakeVolume?
     private let listeners = Locked<[AsyncStream<Void>.Continuation]>([])
 
-    init(playing: Bool = false, title: String? = nil, artist: String? = nil, volume: FakeVolume? = nil) {
+    init(
+        playing: Bool = false,
+        title: String? = nil,
+        artist: String? = nil,
+        source: String? = nil,
+        playlists: [MusicPlaylist] = [],
+        volume: FakeVolume? = nil
+    ) {
         fakeVolume = volume
         state.mutate {
             $0.playing = playing
             $0.title = title
             $0.artist = artist
+            $0.source = source
+            $0.playlists = playlists
         }
     }
 
@@ -137,6 +148,22 @@ final class FakeMusic: MusicControl, @unchecked Sendable {
     var title: String? { state.value.title }
     var artist: String? { state.value.artist }
     var volume: (any MusicVolumeControl)? { fakeVolume }
+
+    var source: String? {
+        get { state.value.source }
+        set {
+            state.mutate { $0.source = newValue }
+            announce()
+        }
+    }
+
+    var playlists: [MusicPlaylist] {
+        get { state.value.playlists }
+        set {
+            state.mutate { $0.playlists = newValue }
+            announce()
+        }
+    }
 
     func set(playing: Bool? = nil, title: String? = nil, artist: String? = nil) {
         state.mutate {
@@ -155,6 +182,7 @@ final class FakeMusic: MusicControl, @unchecked Sendable {
 
     func next() { calls.mutate { $0.append("next") } }
     func previous() { calls.mutate { $0.append("previous") } }
+    func play(_ playlist: MusicPlaylist) { calls.mutate { $0.append("play \(playlist.id)") } }
 
     func changes() -> AsyncStream<Void> {
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self)
@@ -242,6 +270,11 @@ final class ManualInterrupts: InterruptSource, @unchecked Sendable {
     }
 
     var subscribers: Int { continuations.value.count }
+}
+
+/// Playlists named `names`, with the ids `id0`, `id1`, …
+func makePlaylists(_ names: String...) -> [MusicPlaylist] {
+    names.enumerated().map { MusicPlaylist(id: "id\($0.offset)", name: $0.element) }
 }
 
 let viGo = WeatherPageModel(locationName: "Vigo", temperature: 21, caption: "Partly cloudy", condition: .sunAndCloud)

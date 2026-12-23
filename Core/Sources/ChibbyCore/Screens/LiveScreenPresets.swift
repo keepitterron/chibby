@@ -19,16 +19,15 @@
 /// filled.
 public enum LiveScreenPresets {
 
-    /// Now-playing screen: title and artist, play/pause on the left action and next on the right.
+    /// Now-playing screen: title and artist, previous track on the left action and next on the right.
+    /// The dash has no previous-track icon, so the left action carries the retry one.
     /// An empty `title` shows `header` in its place; an empty `artist` leaves the second line out.
     public static func music(
         requestId: Int,
         header: String,
         title: String,
-        artist: String,
-        playing: Bool
+        artist: String
     ) -> ProjectionFrame.LiveScreen {
-        let playPauseIcon: IconId = playing ? .livePause : .livePlay
         // The substitute for a missing title *is* the name of the page.
         let cleanTitle = title.isEmpty ? header : title
         return ProjectionFrame.LiveScreen(
@@ -39,7 +38,7 @@ public enum LiveScreenPresets {
             bodyBgColorId: .orange,
             leftActionIconId: .liveArrowLeft,
             leftActionIconTintColorId: .pureBlack,
-            leftActionContentIconId: playPauseIcon,
+            leftActionContentIconId: .liveRetry,
             leftActionContentIconTintColorId: .pureWhite,
             leftActionBgColorId: .orangeLight,
             rightActionIconId: .liveArrowRight,

@@ -7,7 +7,7 @@ public enum MirrorActionToken: String, Sendable, CaseIterable {
     case carouselPrevious, carouselNext, open, goBack, openRootMenu
 
     // Media
-    case play, pause, nextTrack, previousTrack
+    case play, pause, nextTrack, previousTrack, playPlaylist
 
     // Volume, shared by every page that owns a volume control
     case volumeUp, volumeDown, volumeMute
@@ -112,7 +112,7 @@ public struct MirrorMenuPosition: Equatable, Sendable {
 
 /// Semantic twin of the frame currently mounted on the dash.
 ///
-/// ``title`` and ``lines`` are the very strings the dash received, shown verbatim. Every colour is
+/// ``title`` and ``lines`` are the very strings the dash received, cut where the dash cuts them. Every colour is
 /// a ``ColorId``: ``ColorId/defaultRgb`` gives the colour the dash paints it with.
 public struct MirrorPage: Equatable, Sendable {
     public var pageName: String
@@ -211,7 +211,7 @@ public struct MirrorPage: Equatable, Sendable {
             return MirrorPage(
                 pageName: pageName,
                 kind: .live,
-                title: live.headerText,
+                title: live.headerText.map(TextBudget.line.fit),
                 lines: content.map(\.0),
                 accent: live.headerBgColorId,
                 headerTextColor: live.headerTextColorId,
@@ -241,7 +241,7 @@ public struct MirrorPage: Equatable, Sendable {
             return MirrorPage(
                 pageName: pageName,
                 kind: .menu,
-                title: menu.headerText,
+                title: menu.headerText.map(TextBudget.line.fit),
                 lines: content.map(\.0),
                 accent: menu.headerBgColorId,
                 headerTextColor: menu.headerTextColorId,
@@ -290,7 +290,7 @@ public struct MirrorPage: Equatable, Sendable {
     ) -> [(String, ColorId?)] {
         [line1, line2].compactMap { text, color in
             guard let text, !text.isEmpty else { return nil }
-            return (text, color)
+            return (TextBudget.line.fit(text), color)
         }
     }
 }

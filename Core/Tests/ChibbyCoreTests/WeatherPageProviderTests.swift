@@ -9,9 +9,9 @@ final class WeatherPageProviderTests: XCTestCase {
     private let english = EnglishClusterText()
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
-    private func page(_ weather: FakeWeather? = FakeWeather(), volume: FakeVolume? = nil, copy: (any ClusterTextResolver)? = nil) -> WeatherPageProvider {
+    private func page(_ weather: FakeWeather? = FakeWeather(), music: FakeMusic? = nil, copy: (any ClusterTextResolver)? = nil) -> WeatherPageProvider {
         let now = self.now
-        return WeatherPageProvider(source: weather, volume: volume, copy: copy ?? english, now: { now })
+        return WeatherPageProvider(source: weather, music: music, copy: copy ?? english, now: { now })
     }
 
     func testRendersTheReadingWithTemperatureConditionAndLocation() {
@@ -72,13 +72,31 @@ final class WeatherPageProviderTests: XCTestCase {
 
     func testTheVerticalKeysDriveTheVolume() {
         let volume = FakeVolume()
-        let page = page(volume: volume)
+        let page = page(music: FakeMusic(volume: volume))
         _ = page.onInput(.previous)
         _ = page.onInput(.volumeUp)
         _ = page.onInput(.next)
         _ = page.onInput(.volumeDown)
-        _ = page.onInput(.volumeMute)
-        XCTAssertEqual(["up", "up", "down", "down", "mute"], volume.calls.value)
+        XCTAssertEqual(["up", "up", "down", "down"], volume.calls.value)
+    }
+
+    func testLongDownTogglesPlayPause() {
+        let volume = FakeVolume()
+        let music = FakeMusic(volume: volume)
+        XCTAssertEqual(.none, page(music: music).onInput(.volumeMute))
+        XCTAssertEqual(["toggle"], music.calls.value)
+        XCTAssertEqual([], volume.calls.value)
+    }
+
+    func testWithoutAVolumeControlTheVerticalKeysDoNothing() {
+        let music = FakeMusic()
+        let page = page(music: music)
+        XCTAssertEqual(.none, page.onInput(.previous))
+        XCTAssertEqual(.none, page.onInput(.next))
+        XCTAssertEqual([], music.calls.value)
+        XCTAssertNil(page.mirror().action(at: .up))
+        XCTAssertNil(page.mirror().action(at: .down))
+        XCTAssertEqual(MirrorAction(.play, .volumeMute, .right), page.mirror().action(at: .right))
     }
 
     func testRetainsStateOnResume() {
@@ -86,14 +104,14 @@ final class WeatherPageProviderTests: XCTestCase {
     }
 
     func testMirrorDeclaresRefreshBackTheVolumeBlockAndTheWayOut() {
-        let mirror = page(FakeWeather(viGo), volume: FakeVolume()).mirror()
+        let mirror = page(FakeWeather(viGo), music: FakeMusic(playing: true, volume: FakeVolume())).mirror()
         XCTAssertEqual(
             [
                 MirrorAction(.refreshWeather, .select, .primary),
                 MirrorAction(.goBack, .back, .left),
                 MirrorAction(.volumeUp, .previous, .up, aliases: [.volumeUp]),
                 MirrorAction(.volumeDown, .next, .down, aliases: [.volumeDown]),
-                MirrorAction(.volumeMute, .volumeMute, .right),
+                MirrorAction(.pause, .volumeMute, .right),
                 MirrorAction(.openRootMenu, .menu, .header),
             ],
             mirror.actions

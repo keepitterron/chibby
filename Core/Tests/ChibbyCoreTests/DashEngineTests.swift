@@ -64,7 +64,7 @@ final class DashEngineTests: XCTestCase {
         await engine.settle()
         XCTAssertEqual("MusicPage", page(engine)?.pageName)
         XCTAssertEqual(["RootMenu", "MusicPage"], engine.mirrorState.projection?.trail)
-        XCTAssertEqual(["Starboy", "The Weeknd"], page(engine)?.lines)
+        XCTAssertEqual(["Starboy", "Paused"], page(engine)?.lines)
 
         // A tap on a mirror zone with the render it was made on.
         let projection = engine.mirrorState.projection!
@@ -104,14 +104,20 @@ final class DashEngineTests: XCTestCase {
         XCTAssertTrue(contains(dash.writes(of: .mysteryBox).last!, "Starboy"))
         XCTAssertEqual(.play, page(engine)?.action(at: .primary)?.token)
 
-        // BACK toggles playback through the player; the player's change repaints the page.
+        XCTAssertTrue(contains(dash.writes(of: .mysteryBox).last!, "Paused"))
+
+        // A long press down toggles playback; the player's change repaints the page.
         let writtenBeforeToggle = dash.writes(of: .mysteryBox).count
-        handlebar(session, 0x03)
+        handlebar(session, FunctionId.volumeMute.rawValue)
         await eventually { music.calls.value == ["toggle"] }
         await eventually { self.page(engine)?.action(at: .primary)?.token == .pause }
         await eventually { dash.writes(of: .mysteryBox).count == writtenBeforeToggle + 1 }
-        let paused = [UInt8](dash.writes(of: .mysteryBox).last!)
-        XCTAssertTrue(paused.contains(UInt8(IconId.livePause.id)))
+        XCTAssertTrue(contains(dash.writes(of: .mysteryBox).last!, "The Weeknd"))
+
+        // BACK and SELECT change tracks.
+        handlebar(session, 0x03)
+        handlebar(session, 0x04)
+        await eventually { music.calls.value == ["toggle", "previous", "next"] }
 
         // MENU goes back to the carousel, where the cursor was left.
         handlebar(session, 0x08)
@@ -219,5 +225,109 @@ final class DashEngineTests: XCTestCase {
         engine.invalidate()
         await engine.settle()
         XCTAssertEqual(["21°C"], page(engine)?.lines)
+    }
+
+    // MARK: Playlists
+
+    private func open(_ entry: String, _ engine: DashEngine) async {
+        for _ in RootMenuItem.allCases where page(engine)?.title != entry {
+            engine.press(.next)
+            await engine.settle()
+        }
+        XCTAssertEqual(entry, page(engine)?.title)
+        engine.press(.select)
+        await engine.settle()
+    }
+
+    private func carousel(_ engine: DashEngine) async -> [String?] {
+        engine.press(.menu)
+        for _ in RootMenuItem.allCases { engine.press(.previous) }
+        await engine.settle()
+        var titles = [page(engine)?.title]
+        for _ in 1..<(page(engine)?.menuPosition?.count ?? 1) {
+            engine.press(.next)
+            await engine.settle()
+            titles.append(page(engine)?.title)
+        }
+        return titles
+    }
+
+    func testTheCarouselShowsPlaylistsWhileThePlayerHasSome() async {
+        let music = FakeMusic(volume: FakeVolume())
+        let engine = DashEngine(musicControl: music, weather: nil, clock: clock)
+        var titles = await carousel(engine)
+        XCTAssertEqual(["Weather", "Music", "Volume"], titles)
+
+        music.playlists = makePlaylists("Ride")
+        await eventually { self.page(engine)?.menuPosition?.count == 4 }
+        titles = await carousel(engine)
+        XCTAssertEqual(["Weather", "Music", "Playlists", "Volume"], titles)
+
+        music.playlists = []
+        await eventually { self.page(engine)?.menuPosition?.count == 3 }
+        titles = await carousel(engine)
+        XCTAssertEqual(["Weather", "Music", "Volume"], titles)
+    }
+
+    func testARidersOwnCarouselDropsPlaylistsWhileThereAreNone() async {
+        let music = FakeMusic()
+        let engine = DashEngine(musicControl: music, weather: nil, clock: clock, entries: [.playlists])
+        await engine.settle()
+        XCTAssertEqual("Weather", page(engine)?.title, "Nothing left of the chosen entries shows every one there is")
+        XCTAssertEqual(2, page(engine)?.menuPosition?.count)
+
+        music.playlists = makePlaylists("Ride")
+        await eventually { self.page(engine)?.title == "Playlists" }
+        XCTAssertEqual(1, page(engine)?.menuPosition?.count)
+    }
+
+    func testChoosingAPlaylistPlaysItAndOpensTheMusicPage() async {
+        let music = FakeMusic(playlists: makePlaylists("Ride", "Rain"))
+        let engine = DashEngine(musicControl: music, weather: nil, clock: clock)
+        await engine.settle()
+        await open("Playlists", engine)
+        XCTAssertEqual("PlaylistsPage", page(engine)?.pageName)
+        XCTAssertEqual(["Ride", "1 of 2"], page(engine)?.lines)
+
+        engine.press(.next)
+        engine.press(.select)
+        await engine.settle()
+
+        XCTAssertEqual(["play id1"], music.calls.value)
+        XCTAssertEqual(["RootMenu", "MusicPage"], engine.mirrorState.projection?.trail)
+    }
+
+    func testAnEmptiedListLeavesThePlaylistsPage() async {
+        let music = FakeMusic(playlists: makePlaylists("Ride", "Rain"))
+        let engine = DashEngine(musicControl: music, weather: nil, clock: clock)
+        await engine.settle()
+        await open("Playlists", engine)
+        engine.press(.next)
+        await engine.settle()
+        XCTAssertEqual(["Rain", "2 of 2"], page(engine)?.lines)
+
+        music.playlists = makePlaylists("Ride")
+        await eventually { self.page(engine)?.lines == ["Ride", "1 of 1"] }
+
+        music.playlists = []
+        await eventually { self.page(engine)?.pageName == "RootMenu" }
+        XCTAssertEqual(["RootMenu"], engine.mirrorState.projection?.trail)
+        XCTAssertEqual("Music", page(engine)?.title)
+    }
+
+    func testLongDownTogglesPlaybackWhereverTheRiderIs() async {
+        let music = FakeMusic(playlists: makePlaylists("Ride"), volume: FakeVolume())
+        let engine = DashEngine(musicControl: music, weather: nil, clock: clock)
+        await engine.settle()
+        engine.press(.volumeMute)
+        for entry in ["Weather", "Music", "Playlists", "Volume"] {
+            await open(entry, engine)
+            XCTAssertNotEqual("RootMenu", page(engine)?.pageName)
+            engine.press(.volumeMute)
+            engine.press(.menu)
+            await engine.settle()
+        }
+        XCTAssertEqual(Array(repeating: "toggle", count: 5), music.calls.value)
+        XCTAssertEqual([], music.fakeVolume?.calls.value)
     }
 }

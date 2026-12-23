@@ -12,6 +12,13 @@ public enum TextBudget: Sendable {
         case .popUp: return ProjectionBuffer.maxPopupTextBytes
         }
     }
+
+    /// The longest prefix of `text` within the budget, cut between code points: exactly what the
+    /// encoder writes.
+    public func fit(_ text: String) -> String {
+        guard text.utf8.count > maxBytes else { return text }
+        return String(decoding: ProjectionBuffer.truncateUtf8(text, maxBytes: maxBytes), as: UTF8.self)
+    }
 }
 
 /// Everything the dash says in words of its own, named rather than written: a page names the line
@@ -24,6 +31,7 @@ public enum ClusterToken: String, CaseIterable, Sendable {
     // Carousel headers
     case headerWeather
     case headerMusic
+    case headerPlaylists
     case headerVolume
 
     // Standby lines
@@ -33,12 +41,16 @@ public enum ClusterToken: String, CaseIterable, Sendable {
     case musicPlaying
     case musicPaused
 
+    // The word between the two numbers of a place in a list, as in "2 of 7"
+    case positionOf
+
     // Volume
     case volumeMute
 
     public var budget: TextBudget {
         switch self {
-        case .headerWeather, .headerMusic, .headerVolume, .emptyData, .musicPlaying, .musicPaused, .volumeMute:
+        case .headerWeather, .headerMusic, .headerPlaylists, .headerVolume, .emptyData, .musicPlaying, .musicPaused,
+             .positionOf, .volumeMute:
             return .line
         }
     }

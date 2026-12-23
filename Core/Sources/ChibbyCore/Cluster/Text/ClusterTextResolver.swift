@@ -33,10 +33,12 @@ public struct EnglishClusterText: ClusterTextResolver {
         switch token {
         case .headerWeather: return "Weather"
         case .headerMusic: return "Music"
+        case .headerPlaylists: return "Playlists"
         case .headerVolume: return "Volume"
         case .emptyData: return "No Data"
         case .musicPlaying: return "Playing"
         case .musicPaused: return "Paused"
+        case .positionOf: return "of"
         case .volumeMute: return "Mute"
         }
     }

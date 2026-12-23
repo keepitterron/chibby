@@ -2,7 +2,7 @@
 
 import Foundation
 
-/// The dash UI in one object: the carousel, the music and weather pages, the modal layer and the
+/// The dash UI in one object: the carousel, its pages, the modal layer and the
 /// mirror the phone draws.
 ///
 /// Create one at launch. With no bike it runs in **preview**: the pages render into ``mirror`` only
@@ -13,9 +13,8 @@ import Foundation
 /// the mirror is ``MirrorState/clusterOwnsScreen(handoverPending:grantOverdue:)``.
 /// ``detach()`` goes back to preview; it never stops the session, which stays the caller's.
 ///
-/// Button to media action: the page on top owns it. The music page turns a press into a
-/// ``MusicControl`` call (play/pause, next, volume) and the carousel only navigates; the engine
-/// never talks to the player itself.
+/// Button to media action: the page on top owns it and turns a press into a ``MusicControl`` call. Every
+/// page answers `VOLUME_MUTE` with play/pause; the engine never talks to the player itself.
 ///
 /// Every call returns at once and is carried out in the order it was made, one at a time.
 public final class DashEngine: @unchecked Sendable {
@@ -52,8 +51,9 @@ public final class DashEngine: @unchecked Sendable {
     ///   - weather: the weather the weather page shows; `nil` leaves it on standby.
     ///   - clock: drives popup expiry; the session's own clock when attached to one.
     ///   - text: the words written on the dash.
-    ///   - entries: the carousel in the rider's order; `nil` shows weather, music and, when the player
-    ///     can control it, volume.
+    ///   - entries: the carousel in the rider's order; `nil` shows weather, music, playlists and
+    ///     volume. Playlists shows only while the player has some, volume only while the player can
+    ///     control it.
     public convenience init(
         musicControl: (any MusicControl)?,
         weather: (any WeatherPageSource)?,
