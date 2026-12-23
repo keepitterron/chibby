@@ -10,6 +10,8 @@ struct ChibbyApp: App {
                 .environmentObject(client)
                 .environmentObject(client.dash)
                 .environmentObject(client.rides)
+                .environmentObject(client.dash.music.spotify)
+                .background(VolumeHost().frame(width: 1, height: 1).opacity(0.01))
                 .preferredColorScheme(.dark)
                 .tint(.orange)
         }
@@ -18,6 +20,7 @@ struct ChibbyApp: App {
 
 struct ContentView: View {
     @EnvironmentObject private var client: SABClient
+    @EnvironmentObject private var spotify: Spotify
 
     var body: some View {
         NavigationStack {
@@ -35,7 +38,17 @@ struct ContentView: View {
                             Button("Reconnect", systemImage: "arrow.clockwise") { client.reconnectLast() }
                             Button("Show phone screen on dash", systemImage: "iphone.gen3") { client.ensurePhoneScreen() }
                             Divider()
-                            Button("Disconnect", systemImage: "xmark.circle") { client.disconnect() }
+                            if !spotify.isConfigured {
+                                Text("Spotify: set SPOTIFY_CLIENT_ID in Signing.xcconfig")
+                            } else if spotify.connected {
+                                Button("Refresh Spotify playlists", systemImage: "music.note.list") { spotify.refreshPlaylists() }
+                                Button("Disconnect Spotify", systemImage: "music.note") { spotify.disconnect() }
+                            } else {
+                                Button("Connect Spotify", systemImage: "music.note") { spotify.connect() }
+                            }
+                            if let error = spotify.lastError { Text(error) }
+                            Divider()
+                            Button("Disconnect bike", systemImage: "xmark.circle") { client.disconnect() }
                             Button("Forget bike key", systemImage: "key.slash", role: .destructive) { client.forgetKey() }
                         } label: { Image(systemName: "ellipsis.circle") }
                     }

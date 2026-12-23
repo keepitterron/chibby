@@ -7,13 +7,16 @@ else is playing, through system-wide media commands.
 
 ## What it does today
 
-The dash shows a carousel with two pages, weather and music. Previous and Next move through it,
-Select opens a page and Menu returns to the carousel from anywhere.
+The dash shows a carousel of pages: weather, music, playlists and volume. On the handlebar switch,
+up and down move through it and right opens a page. A long press left returns to the carousel from
+anywhere, and a long press down plays or pauses on every page.
 
-| Page | Shows | Buttons |
-|---|---|---|
-| Weather | place, temperature, sky | Select refreshes, Back returns |
-| Music | playing or paused | Back plays / pauses, Select and Next skip forward, Previous skips back |
+| Page | Shows | Up / down | Left | Right |
+|---|---|---|---|---|
+| Weather | place, temperature, sky | volume | back | refresh |
+| Music | playlist, title, artist | volume | previous track | next track |
+| Playlists | your Spotify playlists | move | back | play |
+| Volume | phone volume | volume | back | mute |
 
 - Connects by itself when the ignition is turned on; iOS reconnects in the background.
 - Switches the dash to phone mode, so the buttons are passed to the phone.
@@ -23,6 +26,8 @@ Select opens a page and Menu returns to the carousel from anywhere.
 - Records a ride whenever the bike is connected, from the phone's GPS and barometer: route,
   distance, moving time, speed, climb, stops, curves and estimated lean angle. Rides are kept on
   the phone, listed under Rides, and exported as GPX.
+- With Spotify connected (menu, Connect Spotify; needs Premium) the music page shows the track and
+  the playlists page lists your playlists. Without it the music page shows playing or paused.
 - Weather comes from [Open-Meteo](https://open-meteo.com), asked with the phone's location
   rounded to about 1 km. No account.
 
@@ -53,7 +58,9 @@ with Honda's own protocol, documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - `Sources/SABClient.swift`: CoreBluetooth, auto-connect, handshake, phone screen, buttons
 - `Sources/SABProtocol.swift`: UUIDs and button codes
 - `Sources/SABCrypto.swift`: RSA to AES key exchange, validation, CRC-16
-- `Sources/PhoneMusic.swift`: system media commands and the audio-playing state
+- `Sources/PhoneMusic.swift`: the player the dash drives: system media commands, Spotify, volume
+- `Sources/Spotify.swift`: Spotify sign-in and Web API: what is playing, playlists
+- `Sources/SystemVolume.swift`: the phone's volume
 - `Sources/PhoneWeather.swift`: location, network and storage for the weather
 - `Sources/RideModel.swift`: ride recording from GPS, barometer and battery state
 - `Sources/RidesView.swift`: the ride log, a ride's map, stats and speed chart, GPX export
@@ -96,6 +103,14 @@ Tests:
 cd Core && swift test          # protocol, session, dash engine, weather and ride tests, macOS or Linux
 cd App && xcrun swiftc -o /tmp/chibby-test Sources/SABCrypto.swift Sources/SABProtocol.swift Tests/main.swift && /tmp/chibby-test   # crypto, on a Mac
 ```
+
+## Spotify
+
+Track titles and playlists use the Spotify Web API with a Spotify developer app of your own:
+create one in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the
+redirect URI `chibby://spotify-callback` and the Web API enabled, and set its client ID as
+`SPOTIFY_CLIENT_ID` in `Config/Base.xcconfig` or `Config/Signing.xcconfig`. Then choose Connect
+Spotify in the app's menu.
 
 ## First pairing
 

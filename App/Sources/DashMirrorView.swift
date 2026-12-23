@@ -272,6 +272,7 @@ private extension MirrorActionToken {
         case .volumeDown: return "Volume down"
         case .volumeMute: return "Mute"
         case .refreshWeather: return "Refresh"
+        case .playPlaylist: return "Play"
         case .dismiss: return "Dismiss"
         }
     }
@@ -291,6 +292,7 @@ private extension MirrorActionToken {
         case .volumeDown: return "speaker.minus.fill"
         case .volumeMute: return "speaker.slash.fill"
         case .refreshWeather: return "arrow.clockwise"
+        case .playPlaylist: return "play.circle.fill"
         case .dismiss: return "xmark"
         }
     }

@@ -27,17 +27,43 @@ enum MediaControl {
     }
 }
 
-/// The player the dash's music page drives: whichever app is playing on the phone.
-/// iOS only tells us whether audio is playing, so that is all the page shows.
+/// The player the dash's music pages drive: whichever app is playing on the phone, through
+/// system media commands. With Spotify connected it also knows the track, the playlist and
+/// the rider's playlists; without it, only whether audio is playing.
 final class PhoneMusic: MusicControl, @unchecked Sendable {
+    let spotify = Spotify()
+
     private let lock = NSLock()
-    private var playing = false
+    private var audible = false
     private var observers: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     /// Receives the outcome of every media command, for the log.
     var onCommand: (@Sendable (String) -> Void)?
 
-    var isPlaying: Bool { lock.withLock { playing } }
+    init() {
+        spotify.onChange = { [weak self] in self?.notify() }
+        SystemVolume.shared.onChange = { [weak self] in self?.notify() }
+    }
+
+    var isPlaying: Bool {
+        // The system's answer is immediate; Spotify's can be a few seconds old.
+        lock.withLock { audible }
+    }
+
+    var title: String? { spotify.playing?.title }
+
+    var artist: String? { spotify.playing?.artist }
+
+    var source: String? {
+        guard let playing = spotify.playing else { return nil }
+        return spotify.playlists.first { $0.uri == playing.contextUri }?.name ?? "Spotify"
+    }
+
+    var playlists: [MusicPlaylist] {
+        spotify.playlists.map { MusicPlaylist(id: $0.uri, name: $0.name) }
+    }
+
+    var volume: (any MusicVolumeControl)? { SystemVolume.shared }
 
     func togglePlayPause() {
         onCommand?(MediaControl.send(.togglePlayPause))
@@ -56,6 +82,11 @@ final class PhoneMusic: MusicControl, @unchecked Sendable {
         refreshSoon()
     }
 
+    func play(_ playlist: MusicPlaylist) {
+        spotify.play(contextUri: playlist.id)
+        refreshSoon()
+    }
+
     func changes() -> AsyncStream<Void> {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
@@ -67,22 +98,34 @@ final class PhoneMusic: MusicControl, @unchecked Sendable {
         return stream
     }
 
-    /// Reads whether another app (Spotify, YouTube, Music…) is playing audio right now.
-    /// No timers of our own in the background: call it on every wake.
+    /// Reads whether audio is playing and, with Spotify connected, what. No timers of our
+    /// own in the background: call it on every wake.
     func refresh() {
         set(AVAudioSession.sharedInstance().isOtherAudioPlaying)
+        spotify.poll()
     }
 
+    /// A command takes a moment to reach the player, and the Web API a little longer.
     private func refreshSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.refresh() }
+        for delay in [0.8, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self else { return }
+                self.set(AVAudioSession.sharedInstance().isOtherAudioPlaying)
+                self.spotify.poll(force: true)
+            }
+        }
     }
 
     private func set(_ value: Bool) {
-        let listeners: [AsyncStream<Void>.Continuation] = lock.withLock {
-            guard playing != value else { return [] }
-            playing = value
-            return Array(observers.values)
+        let changed: Bool = lock.withLock {
+            guard audible != value else { return false }
+            audible = value
+            return true
         }
-        listeners.forEach { $0.yield() }
+        if changed { notify() }
+    }
+
+    private func notify() {
+        lock.withLock { Array(observers.values) }.forEach { $0.yield() }
     }
 }

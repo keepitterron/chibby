@@ -37,4 +37,5 @@ targets:
       path: Sources/Info.plist
       properties:
         UIBackgroundModes: [bluetooth-central, location]
+        SpotifyClientID: $(SPOTIFY_CLIENT_ID)
         UILaunchScreen: {}
