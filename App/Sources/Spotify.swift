@@ -35,6 +35,9 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
     /// Called whenever what is playing or the playlists change.
     var onChange: (@Sendable () -> Void)?
 
+    /// Receives what the Web API answered, for the log.
+    var onNote: (@Sendable (String) -> Void)?
+
     private let lock = NSLock()
     private var tokens: Tokens? = Tokens.load()
     private var playingNow: Playing?
@@ -42,6 +45,7 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
         .flatMap { try? JSONDecoder().decode([Playlist].self, from: $0) } ?? []
     private var lastPoll = Date.distantPast
     private var polling = false
+    private var lastNote = ""
     private var authSession: ASWebAuthenticationSession?
 
     override init() {
@@ -124,7 +128,10 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
             var next: String? = "https://api.spotify.com/v1/me/playlists?limit=50"
             while let url = next, found.count < 200 {
                 guard let (data, status) = await call("GET", url), status == 200,
-                      let page = try? JSONDecoder().decode(PlaylistPage.self, from: data) else { return }
+                      let page = try? JSONDecoder().decode(PlaylistPage.self, from: data) else {
+                    onNote?("Spotify playlists: could not be read")
+                    return
+                }
                 found += page.items.compactMap { $0 }.map { Playlist(uri: $0.uri, name: $0.name) }
                 next = page.next
             }
@@ -134,6 +141,7 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
                 return true
             }
             if let data = try? JSONEncoder().encode(found) { UserDefaults.standard.set(data, forKey: Self.playlistsKey) }
+            onNote?("Spotify playlists: \(found.count)")
             if changed { onChange?() }
         }
     }
@@ -169,21 +177,46 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
     // MARK: Internals
 
     private func readPlayer() async {
-        guard let (data, status) = await call("GET", "https://api.spotify.com/v1/me/player") else { return }
-        var new: Playing?
-        if status == 200, let player = try? JSONDecoder().decode(Player.self, from: data),
-           player.device?.type == "Smartphone" {
-            new = Playing(isPlaying: player.is_playing,
-                          title: player.item?.name,
-                          artist: player.item?.artists?.map(\.name).joined(separator: ", "),
-                          contextUri: player.context?.uri)
+        guard let (data, status) = await call("GET", "https://api.spotify.com/v1/me/player") else {
+            note("Spotify player: no answer")
+            return
         }
+        var new: Playing?
+        var outcome = "status \(status)"
+        if status == 200 {
+            do {
+                let player = try JSONDecoder().decode(Player.self, from: data)
+                outcome = "\(player.is_playing ? "playing" : "paused") on a \(player.device?.type ?? "device")"
+                    + (player.item?.name == nil ? ", no track" : "")
+                if player.device?.type?.lowercased() == "smartphone" {
+                    new = Playing(isPlaying: player.is_playing,
+                                  title: player.item?.name,
+                                  artist: player.item?.artists?.map(\.name).joined(separator: ", "),
+                                  contextUri: player.context?.uri)
+                }
+            } catch {
+                outcome = "unreadable answer: \(error)"
+            }
+        } else if status == 204 {
+            outcome = "nothing playing"
+        }
+        note("Spotify player: \(outcome)")
         let changed: Bool = lock.withLock {
             guard playingNow != new else { return false }
             playingNow = new
             return true
         }
         if changed { onChange?() }
+    }
+
+    /// Notes an outcome for the log, once per distinct text.
+    private func note(_ text: String) {
+        let fresh: Bool = lock.withLock {
+            guard lastNote != text else { return false }
+            lastNote = text
+            return true
+        }
+        if fresh { onNote?(text) }
     }
 
     /// One authorized request; renews the access token first when it is about to run out.

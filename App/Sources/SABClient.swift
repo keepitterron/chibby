@@ -86,6 +86,9 @@ final class SABClient: NSObject, ObservableObject {
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true,
                                              CBCentralManagerOptionRestoreIdentifierKey: "chibby.central"])
+        dash.music.spotify.onNote = { [weak self] text in
+            DispatchQueue.main.async { self?.note(text) }
+        }
         dash.music.onCommand = { [weak self] outcome in
             DispatchQueue.main.async { self?.note("   ↳ \(outcome)") }
         }
