@@ -10,21 +10,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Core tests
+  build:
+    name: Core tests and app build
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: swift test
+      - name: Core tests
+        run: swift test
         working-directory: Core
-
-  app:
-    name: App build
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
       - run: brew install xcodegen
-      - name: Build without signing
+      - name: App build without signing
         working-directory: App
         run: |
           xcodegen generate
@@ -32,5 +27,5 @@ jobs:
           xcodebuild -project Chibby.xcodeproj -scheme Chibby -configuration Debug \
             -sdk iphoneos -derivedDataPath build/ci \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
-            | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+            | grep -E "error:|BUILD (SUCCEEDED|FAILED)|\*\* " || true
           test -d build/ci/Build/Products/Debug-iphoneos/Chibby.app
