@@ -140,6 +140,21 @@ final class Spotify: NSObject, ObservableObject, ASWebAuthenticationPresentation
 
     // MARK: Playing
 
+    enum Command { case play, pause, next, previous }
+
+    /// Sends a playback command to Spotify's active device. `false` when Spotify did not take it.
+    func send(_ command: Command) async -> Bool {
+        let (method, path): (String, String)
+        switch command {
+        case .play: (method, path) = ("PUT", "play")
+        case .pause: (method, path) = ("PUT", "pause")
+        case .next: (method, path) = ("POST", "next")
+        case .previous: (method, path) = ("POST", "previous")
+        }
+        guard let (_, status) = await call(method, "https://api.spotify.com/v1/me/player/\(path)") else { return false }
+        return status < 300
+    }
+
     func play(contextUri: String) {
         Task {
             let body = try? JSONSerialization.data(withJSONObject: ["context_uri": contextUri])

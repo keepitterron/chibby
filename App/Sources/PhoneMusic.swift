@@ -66,20 +66,29 @@ final class PhoneMusic: MusicControl, @unchecked Sendable {
     var volume: (any MusicVolumeControl)? { SystemVolume.shared }
 
     func togglePlayPause() {
-        onCommand?(MediaControl.send(.togglePlayPause))
+        // Play and pause are sent by name: players that refuse a toggle still take these.
+        let wasPlaying = isPlaying
+        send(wasPlaying ? .pause : .play, wasPlaying ? .pause : .play)
         // Show the new state at once; the real one is read back a moment later.
-        set(!isPlaying)
-        refreshSoon()
+        set(!wasPlaying)
     }
 
-    func next() {
-        onCommand?(MediaControl.send(.next))
-        refreshSoon()
-    }
+    func next() { send(.next, .next) }
 
-    func previous() {
-        onCommand?(MediaControl.send(.previous))
-        refreshSoon()
+    func previous() { send(.previous, .previous) }
+
+    /// With Spotify playing on this phone the command goes to Spotify itself; otherwise, or
+    /// when Spotify does not take it, to whichever app holds the system's media controls.
+    private func send(_ spotifyCommand: Spotify.Command, _ systemCommand: MediaControl.Command) {
+        let viaSpotify = spotify.playing != nil
+        Task { [self] in
+            if viaSpotify, await spotify.send(spotifyCommand) {
+                onCommand?("\(spotifyCommand) sent to Spotify")
+            } else {
+                onCommand?(MediaControl.send(systemCommand))
+            }
+            refreshSoon()
+        }
     }
 
     func play(_ playlist: MusicPlaylist) {
